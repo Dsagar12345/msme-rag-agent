@@ -4,7 +4,7 @@ Answers tax, loan and government-scheme questions for small Indian businesses. E
 
 ## How a question is answered
 
-1. `query_classifier.py` sorts the question into tax, regulatory, scheme, research or financial. It matches keywords first and asks Gemini only if none match.
+1. `query_classifier.py` sorts the question into tax, regulatory, scheme, research or financial. It matches keywords first and asks Gemini only if none match. On a tie, the agent searches every category.
 2. `hybrid_search.py` searches that category in two ways: BM25 for exact terms such as "Section 44AD", and embeddings for meaning. It merges the scores (40% and 60%) and keeps the best five passages.
 3. `rag_agent.py` puts those passages and a summary of the business's last six GST returns into one prompt, and asks Gemini for an answer with sources.
 4. A second Gemini call checks the answer against the passages and sets a `grounded` flag on the result.

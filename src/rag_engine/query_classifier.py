@@ -43,7 +43,8 @@ class QueryClassifier:
             ]
         }
 
-    def classify_fast(self, query: str) -> str:
+    def top_categories(self, query: str) -> list:
+        """Categories with the most keyword matches: none, one, or several if they tie."""
         query_lower = query.lower()
         scores = {category: 0 for category in self.keyword_map}
 
@@ -52,12 +53,15 @@ class QueryClassifier:
                 if keyword in query_lower:
                     scores[category] += 1
 
-        best_category = max(scores, key=scores.get)
+        best_score = max(scores.values())
+        if best_score == 0:
+            return []
 
-        if scores[best_category] == 0:
-            return "general"
+        return [category for category, score in scores.items() if score == best_score]
 
-        return best_category
+    def classify_fast(self, query: str) -> str:
+        top = self.top_categories(query)
+        return top[0] if len(top) == 1 else "general"
 
     def classify_with_llm(self, query: str) -> dict:
         prompt = f"""You are a financial query classifier for Indian MSME businesses.
@@ -113,14 +117,25 @@ REASONING: <one sentence why>"""
             }
 
     def classify(self, query: str) -> dict:
-        fast_category = self.classify_fast(query)
+        top = self.top_categories(query)
 
-        if fast_category != "general":
+        if len(top) == 1:
             return {
-                "category": fast_category,
+                "category": top[0],
                 "confidence": "high",
                 "search_terms": query.split()[:5],
                 "reasoning": "Keyword-based classification",
+                "method": "keyword"
+            }
+
+        # "MUDRA loan" matches both scheme and regulatory. On a tie, search every category
+        # instead of taking whichever one comes first in keyword_map.
+        if len(top) > 1:
+            return {
+                "category": "general",
+                "confidence": "medium",
+                "search_terms": query.split()[:5],
+                "reasoning": f"Keywords tie between {', '.join(top)}",
                 "method": "keyword"
             }
 
