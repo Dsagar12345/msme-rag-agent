@@ -10,7 +10,7 @@ import json
 from dotenv import load_dotenv
 from src.rag_engine.vector_store import MSMEVectorStore
 from src.rag_engine.hybrid_search import HybridSearchEngine
-from src.rag_engine.query_classifier import QueryClassifier
+from src.rag_engine.query_classifier import GEMINI_MODEL, QueryClassifier
 from datetime import datetime
 
 load_dotenv()
@@ -128,7 +128,7 @@ Grounded (YES/NO):"""
 
         try:
             time.sleep(4)
-            response = self.client.models.generate_content(model="gemini-2.0-flash-lite", contents=prompt)
+            response = self.client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
             return "YES" in response.text.upper()
         except:
             return True
@@ -147,7 +147,8 @@ Grounded (YES/NO):"""
         chunks = self.search_engine.hybrid_search(
             query=query,
             category=category if category != "general" else None,
-            n_results=5
+            n_results=5,
+            business_id=self.business_id
         )
         print(f"🔍 Retrieved {len(chunks)} relevant chunks")
 
@@ -161,12 +162,12 @@ Grounded (YES/NO):"""
         print("🤖 Generating answer with Gemini...")
         try:
             time.sleep(5)
-            response = self.model.generate_content(prompt)
+            response = self.client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
             answer = response.text.strip()
         except Exception as e:
             return {
                 "query": query,
-                "answer": f"Rate limit hit — please wait 60 seconds and try again. Error: {e}",
+                "answer": f"Could not generate an answer: {e}",
                 "category": category,
                 "sources": [],
                 "chunks_used": len(chunks),

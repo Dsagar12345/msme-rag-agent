@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
 class QueryClassifier:
@@ -79,7 +80,7 @@ REASONING: <one sentence why>"""
 
         try:
             time.sleep(4)
-            response = self.client.models.generate_content(model="gemini-2.0-flash-lite", contents=prompt)
+            response = self.client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
             text = response.text.strip()
 
             lines = text.split('\n')

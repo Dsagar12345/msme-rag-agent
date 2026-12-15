@@ -43,6 +43,9 @@ class HybridSearchEngine:
         category_chunks = {}
         for chunk in chunks:
             cat = chunk["metadata"]["category"]
+            # The vector store keeps compliance documents with the schemes, so do the same here.
+            if cat == "compliance":
+                cat = "scheme"
             if cat not in category_chunks:
                 category_chunks[cat] = []
             category_chunks[cat].append(chunk)
@@ -63,7 +66,8 @@ class HybridSearchEngine:
     def hybrid_search(self, query: str, category: str = None,
                       n_results: int = 5, 
                       semantic_weight: float = 0.6,
-                      bm25_weight: float = 0.4) -> list:
+                      bm25_weight: float = 0.4,
+                      business_id: str = None) -> list:
         """
         Hybrid search combining BM25 + Semantic scores.
         
@@ -76,7 +80,8 @@ class HybridSearchEngine:
         semantic_results = self.vector_store.semantic_search(
             query=query,
             category=category,
-            n_results=n_results * 2  # Get more then filter
+            n_results=n_results * 2,  # Get more then filter
+            business_id=business_id
         )
 
         # ── BM25 Search ────────────────────────────────────────────

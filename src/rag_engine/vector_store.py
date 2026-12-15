@@ -63,23 +63,28 @@ class MSMEVectorStore:
         self.collections = {
             "regulatory": self.client.get_or_create_collection(
                 name="regulatory_docs",
-                metadata={"description": "RBI, SEBI, Government regulations for MSMEs"}
+                metadata={"description": "RBI, SEBI, Government regulations for MSMEs"},
+                configuration={"hnsw": {"space": "cosine"}}
             ),
             "tax": self.client.get_or_create_collection(
                 name="tax_docs",
-                metadata={"description": "GST and Income Tax documents"}
+                metadata={"description": "GST and Income Tax documents"},
+                configuration={"hnsw": {"space": "cosine"}}
             ),
             "scheme": self.client.get_or_create_collection(
                 name="scheme_docs",
-                metadata={"description": "Government schemes like MUDRA, Udyam"}
+                metadata={"description": "Government schemes like MUDRA, Udyam"},
+                configuration={"hnsw": {"space": "cosine"}}
             ),
             "research": self.client.get_or_create_collection(
                 name="research_docs",
-                metadata={"description": "SIDBI reports and industry benchmarks"}
+                metadata={"description": "SIDBI reports and industry benchmarks"},
+                configuration={"hnsw": {"space": "cosine"}}
             ),
             "financial": self.client.get_or_create_collection(
                 name="financial_data",
-                metadata={"description": "Business-specific GST and bank data"}
+                metadata={"description": "Business-specific GST and bank data"},
+                configuration={"hnsw": {"space": "cosine"}}
             )
         }
 
@@ -230,7 +235,7 @@ class MSMEVectorStore:
                 print(f"✅ Ingested {len(new_indices)} GST records for {business_id}")
 
     def semantic_search(self, query: str, category: str = None,
-                        n_results: int = 5) -> list:
+                        n_results: int = 5, business_id: str = None) -> list:
         """
         Searches for relevant chunks using semantic similarity.
         If category specified, searches only that collection.
@@ -248,10 +253,18 @@ class MSMEVectorStore:
             if collection.count() == 0:
                 continue
 
+            # Financial records are private: only ever search the asking business's own.
+            where = None
+            if collection.name == "financial_data":
+                if business_id is None:
+                    continue
+                where = {"business_id": business_id}
+
             try:
                 result = collection.query(
                     query_embeddings=[query_embedding],
                     n_results=min(n_results, collection.count()),
+                    where=where,
                     include=["documents", "metadatas", "distances"]
                 )
 
