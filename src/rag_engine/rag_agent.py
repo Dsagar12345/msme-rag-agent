@@ -18,14 +18,18 @@ client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
 
 
 class MSMERAGAgent:
-    def __init__(self, business_id: str = "BIZ001"):
+    def __init__(self, business_id: str = "BIZ001", vector_store: MSMEVectorStore = None,
+                 search_engine: HybridSearchEngine = None, classifier: QueryClassifier = None):
+        # Pass vector_store, search_engine and classifier to share them between agents.
+        # The API does this so the embedding model and BM25 index load only once.
         print("Initializing MSME RAG Agent...")
         self.business_id = business_id
         self.client = client
 
-        self.vector_store = MSMEVectorStore()
-        self.search_engine = HybridSearchEngine(self.vector_store)
-        self.classifier = QueryClassifier()
+        self.vector_store = vector_store if vector_store is not None else MSMEVectorStore()
+        self.search_engine = (search_engine if search_engine is not None
+                              else HybridSearchEngine(self.vector_store))
+        self.classifier = classifier if classifier is not None else QueryClassifier()
 
         self.business_profile = self._load_business_profile()
         self.gst_data = self._load_gst_data()
