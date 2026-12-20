@@ -22,6 +22,8 @@ Answers tax, loan and government-scheme questions for small Indian businesses. E
 | `src/data_pipeline` | Splits PDFs into chunks, and generates sample GST and bank data |
 | `src/rag_engine` | The classifier, ChromaDB vector store, hybrid search and agent |
 | `src/financial_intelligence` | A health score and alerts worked out from GST returns, without an LLM |
+| `src/api` | A FastAPI app that serves the agent, health score and alerts over HTTP |
+| `tests` | Tests for the API, and a setup check |
 | `data/processed` | 441 chunks from seven documents by RBI, CBIC, the Income Tax Department, MUDRA, SIDBI and the Ministry of MSME, plus three sample businesses |
 
 ## Run it
@@ -31,7 +33,7 @@ You need Python 3.11 or newer and a Gemini API key from [Google AI Studio](https
 ```
 git clone https://github.com/Dsagar12345/msme-rag-agent.git
 cd msme-rag-agent
-pip install chromadb sentence-transformers rank_bm25 google-genai pandas python-dotenv pdfplumber
+pip install chromadb sentence-transformers rank_bm25 google-genai pandas python-dotenv pdfplumber fastapi uvicorn
 ```
 
 Create a file called `.env` in the project folder:
@@ -61,9 +63,44 @@ The agent uses `gemini-3.5-flash-lite`. To use another model, set `GEMINI_MODEL`
 
 If you already have a `data/chromadb` folder from before 16 December 2026, delete it and run `vector_store.py` again. Older databases used a different distance measure, which makes the scores wrong.
 
+## Run the API
+
+`src/api/main.py` serves the agent over HTTP with FastAPI. Build the sample data and the database first (the first two commands above), then start the API from the project folder:
+
+```
+uvicorn src.api.main:app --reload
+```
+
+Open http://127.0.0.1:8000/docs to try every endpoint in the browser.
+
+| Method | Path | What it returns | Needs the Gemini key |
+|---|---|---|---|
+| GET | `/health` | `{"status": "ok"}` | No |
+| GET | `/businesses` | The three sample businesses | No |
+| GET | `/businesses/{business_id}/health-score` | The health score out of 100, with its five parts | No |
+| GET | `/businesses/{business_id}/alerts` | Alerts from the GST returns, most urgent first | No |
+| POST | `/ask` | An answer, its sources and the `grounded` flag | Yes |
+
+For example:
+
+```
+curl -X POST http://127.0.0.1:8000/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question": "How can I apply for a MUDRA loan?", "business_id": "BIZ001"}'
+```
+
+The first question loads the embedding model, so it takes longer. After that, each answer takes 10–20 seconds, because the agent waits between Gemini calls to stay inside the free-tier rate limit. All businesses share one embedding model and one BM25 index. If the key is missing or the database is empty, `/ask` returns a 503 error that says what to do.
+
+The API tests need no key and no database:
+
+```
+pip install pytest httpx
+python -m pytest tests/test_api.py
+```
+
 ## Limits
 
 - The GST and bank figures are synthetic.
 - The grounding check reads only the start of the top three passages, so it can miss smaller errors.
-- The agent runs from the command line. There is no web API or interface yet.
+- There is a REST API but no web interface yet.
 - Answers are for information and don't replace a chartered accountant.
