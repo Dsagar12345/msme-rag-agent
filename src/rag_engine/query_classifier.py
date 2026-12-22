@@ -27,10 +27,6 @@ class QueryClassifier:
                 "certificate", "government scheme", "startup", "shishu", "kishore",
                 "tarun", "pmmy", "msme scheme", "benefit", "eligibility"
             ],
-            "research": [
-                "benchmark", "industry average", "trend", "sector", "compare",
-                "performance", "market", "growth rate", "industry", "sidbi"
-            ],
             "financial": [
                 "my gst", "my revenue", "my business", "my filing", "my bank",
                 "my balance", "my expense", "my profit", "how much did i",
@@ -66,7 +62,6 @@ Classify this query into exactly ONE category:
 - tax: GST, income tax, TDS, advance tax, tax filing, ITC
 - regulatory: RBI guidelines, loans, NPA, restructuring, banking rules
 - scheme: Government schemes like MUDRA, Udyam registration, subsidies
-- research: Industry benchmarks, sector trends, market data
 - financial: Business own financial data, their specific numbers
 - general: Spans multiple categories or unclear
 

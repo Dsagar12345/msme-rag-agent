@@ -1,5 +1,7 @@
 # tests/test_dashboard.py
 """Runs the real dashboard without a browser. A fake agent stands in for search and Gemini."""
+import json
+
 import pytest
 import streamlit as st
 from streamlit.testing.v1 import AppTest
@@ -66,6 +68,11 @@ def test_every_tab_shows_its_content(app):
     assert "23 of 24 returns filed on time" in page
     assert "Three tables in a SQLite database" in page
     assert "Rs " not in page and "₹1,03,696" in page
+
+
+def test_the_page_gives_the_real_number_of_passages(app):
+    with open("data/processed/knowledge_base_chunks.json", encoding="utf-8") as file:
+        assert f"Searches {len(json.load(file))} passages" in text(app)
 
 
 def test_switching_business_changes_the_figures(app):

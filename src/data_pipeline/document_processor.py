@@ -157,13 +157,6 @@ def tag_document(doc_name: str) -> dict:
             "authority": "Income Tax Department",
             "relevance": ["income tax", "itr", "advance tax", "tds", "deduction"]
         },
-        "sidbi_msme_pulse": {
-            "category": "research",
-            "topics": ["MSME trends", "credit growth", "industry benchmark", 
-                      "sector performance", "NPA trends"],
-            "authority": "SIDBI",
-            "relevance": ["benchmark", "industry", "trend", "sector", "growth"]
-        },
         "udyam_registration_guide": {
             "category": "compliance",
             "topics": ["Udyam registration", "MSME registration", 

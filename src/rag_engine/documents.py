@@ -37,12 +37,6 @@ DOCUMENTS = {
         "date": "July 2025",
         "note": "Its ₹10 lakh limit for loans without collateral rose to ₹20 lakh on 1 April 2026.",
     },
-    "sidbi_msme_pulse.pdf": {
-        "title": "MSME Pulse",
-        "publisher": "SIDBI and TransUnion CIBIL",
-        "date": "June 2025",
-        "note": "",
-    },
     "udyam_registration_guide.pdf": {
         "title": "Udyam registration bulletin",
         "publisher": "Ministry of MSME",

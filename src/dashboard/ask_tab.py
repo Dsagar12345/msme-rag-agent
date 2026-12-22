@@ -19,7 +19,6 @@ SEARCHED = {
     "tax": "Searched the tax documents.",
     "regulatory": "Searched the loan and banking documents.",
     "scheme": "Searched the government scheme documents.",
-    "research": "Searched the industry research.",
     "financial": "Took this business's latest GST returns from the database, then searched every document.",
     "general": "Searched every document.",
 }
@@ -143,9 +142,9 @@ def show_result(result: dict):
 def show_how_it_works():
     st.html(
         """<ol class="steps">
-            <li>Sorts your question into tax, loans, government schemes or industry trends.</li>
-            <li>Searches 441 passages from RBI, CBIC, Income Tax Department, MUDRA, SIDBI and MSME
-                Ministry documents, by keyword and by meaning.</li>
+            <li>Sorts your question into tax, loans or government schemes.</li>
+            <li>Searches 320 passages from RBI, CBIC, Income Tax Department, MUDRA and MSME Ministry
+                documents, by keyword and by meaning.</li>
             <li>Asks Gemini to write an answer from the best five passages and the business's last
                 six GST returns.</li>
             <li>Checks the answer against those passages and tells you whether they back it up.</li>

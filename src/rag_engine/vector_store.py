@@ -86,11 +86,12 @@ class EmbeddingModel:
 # ── Vector Store ───────────────────────────────────────────────────
 class MSMEVectorStore:
     """
-    ChromaDB vector store with 3 separate collections:
+    ChromaDB vector store with 4 separate collections:
     1. regulatory_docs  — RBI/SEBI/Government regulations
     2. tax_docs         — GST/Income Tax documents
-    3. financial_data   — Business-specific financial data
-    
+    3. scheme_docs      — Government schemes like MUDRA, Udyam
+    4. financial_data   — Business-specific financial data
+
     Separating collections means queries go to the RIGHT place.
     A tax question won't search through loan regulations.
     """
@@ -121,11 +122,6 @@ class MSMEVectorStore:
                 metadata={"description": "Government schemes like MUDRA, Udyam"},
                 configuration={"hnsw": {"space": "cosine"}}
             ),
-            "research": self.client.get_or_create_collection(
-                name="research_docs",
-                metadata={"description": "SIDBI reports and industry benchmarks"},
-                configuration={"hnsw": {"space": "cosine"}}
-            ),
             "financial": self.client.get_or_create_collection(
                 name="financial_data",
                 metadata={"description": "Business-specific GST and bank data"},
@@ -133,7 +129,7 @@ class MSMEVectorStore:
             )
         }
 
-        print("✅ Vector store initialized with 5 collections")
+        print(f"✅ Vector store initialized with {len(self.collections)} collections")
 
     def _get_collection(self, category: str):
         """Route to correct collection based on document category"""
@@ -141,7 +137,6 @@ class MSMEVectorStore:
             "regulatory": "regulatory",
             "tax": "tax",
             "scheme": "scheme",
-            "research": "research",
             "compliance": "scheme",
             "financial": "financial",
             "general": "regulatory"
@@ -150,7 +145,7 @@ class MSMEVectorStore:
 
     def ingest_knowledge_base(self, chunks_file: str = "data/processed/knowledge_base_chunks.json"):
         """
-        Ingests all 441 document chunks into ChromaDB.
+        Ingests every document chunk into ChromaDB.
         Embeds each chunk and stores with metadata. Chunks already there are updated.
         """
         print("\n" + "="*50)

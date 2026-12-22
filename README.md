@@ -10,7 +10,7 @@ It has a dashboard, a REST API, and a SQL database of sample GST returns and ban
 
 ## How a question is answered
 
-1. `query_classifier.py` sorts the question into tax, regulatory, scheme, research or financial. It matches keywords first and asks Gemini only if none match. On a tie, the agent searches every category.
+1. `query_classifier.py` sorts the question into tax, regulatory, scheme or financial. It matches keywords first and asks Gemini only if none match. On a tie, the agent searches every category.
 2. `hybrid_search.py` searches that category in two ways: BM25 for exact terms such as "Section 44AD", and embeddings for meaning. It merges the scores (40% and 60%) and keeps the best five passages. For questions about the business's own figures, such as "What was my revenue last month?", its three latest GST returns come first, straight from the SQL database.
 3. `rag_agent.py` puts those passages and a summary of the business's last six GST returns into one prompt, and asks Gemini for an answer with sources. Each passage carries its document's date, so the answer can say when a rule may have changed.
 4. A second Gemini call compares the whole answer with the passages and GST figures it was given, and sets a `grounded` flag on the result: true, false, or null if the check couldn't run.
@@ -34,7 +34,7 @@ Every Gemini call goes through `gemini.py`, which keeps calls at least five seco
 | `src/financial_intelligence` | A health score and alerts worked out from GST returns, without an LLM |
 | `src/api` | A FastAPI app that serves the agent, health score and alerts over HTTP |
 | `tests` | Tests for all of the above, and a setup check |
-| `data/processed` | 441 chunks from seven documents by RBI, CBIC, the Income Tax Department, MUDRA, SIDBI and the Ministry of MSME, with their saved embeddings |
+| `data/processed` | 320 chunks from six documents by RBI, CBIC, the Income Tax Department, MUDRA and the Ministry of MSME, with their saved embeddings |
 
 ## Run it
 
