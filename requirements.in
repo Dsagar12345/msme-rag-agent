@@ -1,0 +1,21 @@
+# The packages this project uses directly. After changing this file, run:
+#     uv pip compile requirements.in --universal --python-version 3.11 -o requirements.txt
+#
+# The embedding model runs without PyTorch. To run it through PyTorch instead, for example on a
+# GPU, also install sentence-transformers. Both give the same vectors.
+streamlit
+altair
+pandas
+numpy
+chromadb
+rank-bm25
+google-genai
+fastapi
+uvicorn
+pdfplumber
+python-dotenv
+
+# tokenizers 1.0 removed a function that ChromaDB 1.5.9 calls when it loads the embedding model.
+tokenizers<1
+# ChromaDB needs SQLite 3.35 or newer, and Streamlit Community Cloud has 3.34.
+pysqlite3-binary; sys_platform == "linux" and platform_machine == "x86_64"

@@ -1,14 +1,15 @@
 # src/data_pipeline/generate_synthetic_data.py
+"""Makes up GST returns and bank entries for three sample businesses, and saves them in data/msme.db."""
+import os
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
 import pandas as pd
 import numpy as np
 from datetime import datetime, timedelta
 import random
-import json
-import os
 
-# Set seed for reproducibility
-np.random.seed(42)
-random.seed(42)
+from src.database.db import DB_PATH, build_database
 
 # ── Business Profiles ─────────────────────────────────────────────
 BUSINESS_PROFILES = [
@@ -78,13 +79,15 @@ def generate_gst_returns(business: dict, months: int = 24) -> pd.DataFrame:
         cgst = taxable_value * (gst_rate / 2)   # Central GST
         sgst = taxable_value * (gst_rate / 2)   # State GST
         igst = 0  # Interstate GST (0 for local sales)
+        total_tax = cgst + sgst + igst
 
-        # Input Tax Credit (purchases)
-        itc_available = taxable_value * np.random.uniform(0.55, 0.70)
+        # Input Tax Credit: the GST already paid on purchases, which comes to 55-70% of the
+        # GST on sales. It is a share of the tax, not of the sales themselves.
+        itc_available = total_tax * np.random.uniform(0.55, 0.70)
         itc_utilized = itc_available * np.random.uniform(0.85, 1.0)
 
         # Net GST payable after ITC
-        net_gst_payable = max(0, (cgst + sgst) - itc_utilized)
+        net_gst_payable = total_tax - itc_utilized
 
         # Filing date (due date is 20th of next month)
         due_date = (month_date + timedelta(days=30)).replace(day=20)
@@ -94,23 +97,16 @@ def generate_gst_returns(business: dict, months: int = 24) -> pd.DataFrame:
 
         records.append({
             "business_id": business["id"],
-            "business_name": business["name"],
-            "industry": business["industry"],
-            "gstin": business["gstin"],
-            "state": business["state"],
-            "return_period": month_date.strftime("%m-%Y"),
+            "period_start": month_date.strftime("%Y-%m-01"),
             "taxable_value": round(taxable_value, 2),
             "cgst_collected": round(cgst, 2),
             "sgst_collected": round(sgst, 2),
             "igst_collected": round(igst, 2),
-            "total_tax_collected": round(cgst + sgst + igst, 2),
             "itc_available": round(itc_available, 2),
             "itc_utilized": round(itc_utilized, 2),
             "net_gst_payable": round(net_gst_payable, 2),
             "due_date": due_date.strftime("%Y-%m-%d"),
-            "filing_date": filing_date.strftime("%Y-%m-%d"),
-            "filed_on_time": late_days == 0,
-            "late_filing_days": late_days
+            "filing_date": filing_date.strftime("%Y-%m-%d")
         })
 
     return pd.DataFrame(records)
@@ -122,7 +118,7 @@ def generate_bank_statement(business: dict, months: int = 12) -> pd.DataFrame:
     """
     transactions = []
     base_date = datetime(2024, 1, 1)
-    balance = random.uniform(200000, 500000)  # Opening balance
+    opening_balance = random.uniform(200000, 500000)
 
     EXPENSE_CATEGORIES = [
         ("Supplier Payment", 0.35),
@@ -145,41 +141,53 @@ def generate_bank_statement(business: dict, months: int = 12) -> pd.DataFrame:
         num_income = random.randint(3, 8)
         for _ in range(num_income):
             amount = monthly_revenue / num_income * np.random.uniform(0.8, 1.2)
-            balance += amount
             tx_date = month_date + timedelta(days=random.randint(1, 28))
             transactions.append({
                 "business_id": business["id"],
-                "date": tx_date.strftime("%Y-%m-%d"),
+                "txn_date": tx_date.strftime("%Y-%m-%d"),
                 "description": f"Payment received - {random.choice(['Customer', 'Client', 'Order'])} #{random.randint(1000, 9999)}",
-                "type": "CREDIT",
+                "txn_type": "CREDIT",
                 "amount": round(amount, 2),
-                "balance": round(balance, 2),
                 "category": "Sales Revenue"
             })
 
         # Expense transactions
         for category, weight in EXPENSE_CATEGORIES:
             expense = monthly_revenue * weight * np.random.uniform(0.85, 1.15)
-            balance -= expense
             tx_date = month_date + timedelta(days=random.randint(1, 28))
             transactions.append({
                 "business_id": business["id"],
-                "date": tx_date.strftime("%Y-%m-%d"),
+                "txn_date": tx_date.strftime("%Y-%m-%d"),
                 "description": f"{category} - {month_date.strftime('%b %Y')}",
-                "type": "DEBIT",
+                "txn_type": "DEBIT",
                 "amount": round(expense, 2),
-                "balance": round(max(balance, 0), 2),
                 "category": category
             })
 
     df = pd.DataFrame(transactions)
-    df = df.sort_values("date").reset_index(drop=True)
+    df = df.sort_values("txn_date", kind="stable").reset_index(drop=True)
+
+    # The balance after each entry, worked out once the entries are in date order
+    signed_amounts = df["amount"].where(df["txn_type"] == "CREDIT", -df["amount"])
+    df["balance"] = (opening_balance + signed_amounts.cumsum()).round(2)
     return df
 
 # ── Business Profile Generator ─────────────────────────────────────
+def classify_size(annual_turnover: float) -> str:
+    """
+    The turnover limits set in March 2025: Rs 10 crore for micro, Rs 100 crore for small.
+    The full definition also has limits on investment in machinery, which this data leaves out.
+    """
+    crore = 10_000_000
+    if annual_turnover <= 10 * crore:
+        return "Micro"
+    if annual_turnover <= 100 * crore:
+        return "Small"
+    return "Medium"
+
 def generate_business_profile(business: dict) -> dict:
     """
-    Creates a unified business profile JSON
+    Creates a unified business profile
     This is what the RAG agent uses as context
     """
     return {
@@ -190,20 +198,20 @@ def generate_business_profile(business: dict) -> dict:
         "state": business["state"],
         "registration_year": business["registration_year"],
         "monthly_revenue_base": business["monthly_revenue_base"],
-        "annual_revenue_estimate": business["monthly_revenue_base"] * 12,
-        "business_size": "Micro" if business["monthly_revenue_base"] < 300000 else "Small",
+        "business_size": classify_size(business["monthly_revenue_base"] * 12),
         "gst_registered": True,
         "created_at": datetime.now().isoformat()
     }
 
 # ── Main Runner ────────────────────────────────────────────────────
-def generate_all_data():
+def generate_all_data(db_path=DB_PATH):
     print("="*50)
     print("Generating Synthetic MSME Financial Data")
     print("="*50)
 
-    os.makedirs("data/processed", exist_ok=True)
-    os.makedirs("data/raw", exist_ok=True)
+    # Set the seeds here, not at import, so every run makes the same data
+    np.random.seed(42)
+    random.seed(42)
 
     all_gst = []
     all_bank = []
@@ -231,18 +239,19 @@ def generate_all_data():
     gst_combined = pd.concat(all_gst, ignore_index=True)
     bank_combined = pd.concat(all_bank, ignore_index=True)
 
-    gst_combined.to_csv("data/processed/gst_returns.csv", index=False)
-    bank_combined.to_csv("data/processed/bank_statements.csv", index=False)
-
-    with open("data/processed/business_profiles.json", "w") as f:
-        json.dump(all_profiles, f, indent=2)
+    build_database(
+        businesses=all_profiles,
+        gst_returns=gst_combined.to_dict("records"),
+        bank_transactions=bank_combined.to_dict("records"),
+        db_path=db_path
+    )
 
     print("\n" + "="*50)
     print("✅ All data generated successfully!")
     print(f"   GST records: {len(gst_combined)} rows")
     print(f"   Bank records: {len(bank_combined)} rows")
     print(f"   Business profiles: {len(all_profiles)}")
-    print("\nFiles saved to data/processed/")
+    print(f"\nSaved to {db_path}")
     print("="*50)
 
 if __name__ == "__main__":

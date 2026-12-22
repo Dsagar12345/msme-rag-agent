@@ -1,12 +1,16 @@
-import torch
 import chromadb
-import google.generativeai as genai
+from google import genai
 from dotenv import load_dotenv
 import os
 
 load_dotenv()
 
 def test_gpu():
+    try:
+        import torch
+    except ImportError:
+        print("PyTorch is not installed — ChromaDB's copy of the embedding model will be used (this is fine)")
+        return
     print(f"CUDA available: {torch.cuda.is_available()}")
     if torch.cuda.is_available():
         print(f"GPU: {torch.cuda.get_device_name(0)}")
@@ -24,9 +28,9 @@ def test_gemini():
     if not api_key:
         print("Gemini API key not found ❌ — check your .env file")
         return
-    genai.configure(api_key=api_key)
-    model = genai.GenerativeModel("gemini-2.5-flash")
-    response = model.generate_content("Say exactly: setup working")
+    client = genai.Client(api_key=api_key)
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+    response = client.models.generate_content(model=model, contents="Say exactly: setup working")
     print(f"Gemini API working ✅ — {response.text}")
 
 if __name__ == "__main__":
