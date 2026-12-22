@@ -1,7 +1,5 @@
 # src/financial_intelligence/health_scorer.py
-import pandas as pd
 import numpy as np
-import json
 from datetime import datetime
 
 
@@ -148,6 +146,7 @@ class FinancialHealthScorer:
         total_revenue = sum(r.get("taxable_value", 0) for r in recent)
         total_gst_paid = sum(r.get("net_gst_payable", 0) for r in recent)
         total_itc = sum(r.get("itc_utilized", 0) for r in recent)
+        total_tax = sum(r.get("total_tax_collected", 0) for r in recent)
 
         if total_revenue == 0:
             return {"score": 0, "details": "Zero revenue"}
@@ -155,8 +154,8 @@ class FinancialHealthScorer:
         # Tax burden ratio (lower is better)
         tax_burden = (total_gst_paid / total_revenue) * 100
 
-        # ITC efficiency (higher is better — means more input credit)
-        itc_ratio = (total_itc / total_revenue) * 100 if total_revenue > 0 else 0
+        # Share of the GST on sales that input credit covers (higher is better: less cash paid out)
+        itc_ratio = (total_itc / total_tax) * 100 if total_tax > 0 else 0
 
         # Score
         if tax_burden < 5:
@@ -185,30 +184,41 @@ class FinancialHealthScorer:
             "tax_burden_pct": round(tax_burden, 1),
             "itc_ratio_pct": round(itc_ratio, 1),
             "avg_monthly_tax_payment": round(monthly_avg_tax, 0),
-            "message": f"Tax burden: {tax_burden:.1f}% of revenue. ITC utilization: {itc_ratio:.1f}%."
+            "message": f"Tax burden: {tax_burden:.1f}% of revenue. Input credit covers {itc_ratio:.1f}% of GST on sales."
         }
 
     def score_growth(self, gst_records: list) -> dict:
         """
-        Scores revenue growth trend over last 6-12 months.
-        Uses linear regression to find trend direction.
+        Scores revenue growth.
+        With two years of returns, compares the last 12 months with the 12 before.
+        With less, uses linear regression to find the trend direction.
         """
         if len(gst_records) < 4:
             return {"score": 50, "details": "Insufficient data for growth analysis"}
 
         revenues = [r.get("taxable_value", 0) for r in gst_records]
-        x = np.arange(len(revenues))
-
-        # Linear regression
-        coeffs = np.polyfit(x, revenues, 1)
-        slope = coeffs[0]
         mean_rev = np.mean(revenues)
 
         if mean_rev == 0:
             return {"score": 0, "details": "Zero revenue"}
 
-        # Growth rate per month as % of mean
-        monthly_growth_pct = (slope / mean_rev) * 100
+        year_before = np.mean(revenues[-24:-12]) if len(revenues) >= 24 else 0
+        if year_before > 0:
+            # Whole years, so the slow season and the festival season count equally on both sides.
+            # A trend line from January to December would show growth that isn't there.
+            actual_growth = (np.mean(revenues[-12:]) - year_before) / year_before * 100
+            monthly_growth_pct = actual_growth / 12
+            period = "Last 12 months against the 12 before"
+        else:
+            # Linear regression: growth rate per month as % of mean
+            slope = np.polyfit(np.arange(len(revenues)), revenues, 1)[0]
+            monthly_growth_pct = (slope / mean_rev) * 100
+
+            # First vs last 3 months comparison
+            first_3_avg = np.mean(revenues[:3])
+            last_3_avg = np.mean(revenues[-3:])
+            actual_growth = ((last_3_avg - first_3_avg) / first_3_avg * 100) if first_3_avg > 0 else 0
+            period = "Last 3 months against the first 3"
 
         # Score
         if monthly_growth_pct > 5:
@@ -230,17 +240,12 @@ class FinancialHealthScorer:
             score = 20
             trend = "Rapidly Declining"
 
-        # First vs last 3 months comparison
-        first_3_avg = np.mean(revenues[:3])
-        last_3_avg = np.mean(revenues[-3:])
-        actual_growth = ((last_3_avg - first_3_avg) / first_3_avg * 100) if first_3_avg > 0 else 0
-
         return {
             "score": round(score, 1),
             "trend": trend,
             "monthly_growth_rate": round(monthly_growth_pct, 2),
             "period_growth_pct": round(actual_growth, 1),
-            "message": f"{trend}. Monthly growth rate: {monthly_growth_pct:.1f}%. Overall period growth: {actual_growth:.1f}%."
+            "message": f"{trend}. {period}: {actual_growth:+.1f}%."
         }
 
     def score_tax_efficiency(self, gst_records: list) -> dict:
@@ -354,12 +359,11 @@ if __name__ == "__main__":
     import os
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
+    from src.database.db import get_gst_returns, list_businesses
+
     scorer = FinancialHealthScorer()
 
-    # Load real data
-    df = pd.read_csv("data/processed/gst_returns.csv")
-
-    for business_id in ["BIZ001", "BIZ002", "BIZ003"]:
-        biz_data = df[df["business_id"] == business_id].to_dict("records")
-        report = scorer.calculate_overall_score(business_id, biz_data)
+    for business in list_businesses():
+        business_id = business["business_id"]
+        report = scorer.calculate_overall_score(business_id, get_gst_returns(business_id))
         print()

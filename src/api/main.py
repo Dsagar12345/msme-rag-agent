@@ -7,23 +7,29 @@ Start it from the project folder:
 
 Then open http://127.0.0.1:8000/docs to try every endpoint in the browser.
 """
-import json
 import os
 import threading
 from pathlib import Path
 
-import pandas as pd
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.database import db
 from src.financial_intelligence.alert_system import ProactiveAlertSystem
 from src.financial_intelligence.health_scorer import FinancialHealthScorer
 
 load_dotenv()
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-DATA_DIR = PROJECT_ROOT / "data" / "processed"
+DB_PATH = db.DB_PATH
+
+# What to tell the caller when Gemini gives no answer. The details are in the server's logs.
+GEMINI_PROBLEMS = {
+    "limit": (503, "The limit on Gemini answers is used up for now. Try again later."),
+    "busy": (503, "Too many questions are waiting for Gemini. Try again in a minute."),
+    "error": (502, "Gemini didn't answer. Try again in a minute."),
+}
 
 app = FastAPI(
     title="MSME RAG Agent API",
@@ -33,6 +39,11 @@ app = FastAPI(
     ),
     version="1.0.0",
 )
+
+
+@app.exception_handler(db.DatabaseNotBuilt)
+def database_not_built(request: Request, error: db.DatabaseNotBuilt):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
 # ── Request and response models ────────────────────────────────────
@@ -54,41 +65,23 @@ class AskResponse(BaseModel):
     category: str
     sources: list[str]
     chunks_used: int
-    grounded: bool
+    grounded: bool | None = Field(description="null means the check could not run")
     timestamp: str
 
 
 # ── Data ───────────────────────────────────────────────────────────
-def load_business_profiles() -> list[dict]:
-    path = DATA_DIR / "business_profiles.json"
-    if not path.exists():
-        raise HTTPException(
-            status_code=503,
-            detail="Business profiles not found. Run: python src/data_pipeline/generate_synthetic_data.py",
-        )
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
-
-
 def get_business_profile(business_id: str) -> dict:
-    for profile in load_business_profiles():
-        if profile["business_id"] == business_id:
-            return profile
-    raise HTTPException(
-        status_code=404,
-        detail=f"Unknown business_id '{business_id}'. GET /businesses lists the valid IDs.",
-    )
+    profile = db.get_business(business_id, DB_PATH)
+    if profile is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"Unknown business_id '{business_id}'. GET /businesses lists the valid IDs.",
+        )
+    return profile
 
 
 def load_gst_records(business_id: str) -> list[dict]:
-    path = DATA_DIR / "gst_returns.csv"
-    if not path.exists():
-        raise HTTPException(
-            status_code=503,
-            detail="Sample GST data not found. Run: python src/data_pipeline/generate_synthetic_data.py",
-        )
-    df = pd.read_csv(path)
-    records = df[df["business_id"] == business_id].to_dict("records")
+    records = db.get_gst_returns(business_id, db_path=DB_PATH)
     if not records:
         raise HTTPException(status_code=404, detail=f"No GST returns found for '{business_id}'.")
     return records
@@ -112,7 +105,7 @@ def _build_agent(business_id: str):
     if not Path("data/processed/knowledge_base_chunks.json").exists():
         raise HTTPException(
             status_code=503,
-            detail=f"Start the API from the project folder ({PROJECT_ROOT}).",
+            detail="Start the API from the project folder, the one with README.md in it.",
         )
 
     # Imported here so the other endpoints work without a key or a vector database.
@@ -154,7 +147,7 @@ def health():
 @app.get("/businesses", tags=["Businesses"])
 def list_businesses():
     """Lists the sample businesses you can ask about."""
-    return load_business_profiles()
+    return db.list_businesses(DB_PATH)
 
 
 @app.get("/businesses/{business_id}/health-score", tags=["Businesses"])
@@ -177,12 +170,13 @@ def alerts(business_id: str):
 def ask(request: AskRequest):
     """Answers a question for one business and lists the documents the answer used.
 
-    Each answer takes 10-20 seconds, because the agent waits between Gemini calls to
-    stay inside the free-tier rate limit. The first question also loads the embedding model.
+    Calls to Gemini go out at least five seconds apart, to stay inside the free tier's limit,
+    so an answer takes several seconds. The first question also loads the embedding model.
     """
     get_business_profile(request.business_id)
     agent = get_agent(request.business_id)
     result = agent.answer(request.question)
     if result.get("error"):
-        raise HTTPException(status_code=502, detail=result["answer"])
+        status_code, detail = GEMINI_PROBLEMS.get(result["problem"], GEMINI_PROBLEMS["error"])
+        raise HTTPException(status_code=status_code, detail=detail)
     return {"business_id": request.business_id, **result}

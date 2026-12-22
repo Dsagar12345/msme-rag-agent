@@ -1,20 +1,15 @@
 # src/rag_engine/query_classifier.py
 import os
+import re
 import sys
-import time
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
-from google import genai
-from dotenv import load_dotenv
-
-load_dotenv()
-client = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
-GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
+from src.rag_engine.gemini import GeminiUnavailable, ask_gemini, get_gemini_client
 
 
 class QueryClassifier:
     def __init__(self):
-        self.client = client
+        self.client = get_gemini_client()
 
         self.keyword_map = {
             "tax": [
@@ -32,10 +27,6 @@ class QueryClassifier:
                 "certificate", "government scheme", "startup", "shishu", "kishore",
                 "tarun", "pmmy", "msme scheme", "benefit", "eligibility"
             ],
-            "research": [
-                "benchmark", "industry average", "trend", "sector", "compare",
-                "performance", "market", "growth rate", "industry", "sidbi"
-            ],
             "financial": [
                 "my gst", "my revenue", "my business", "my filing", "my bank",
                 "my balance", "my expense", "my profit", "how much did i",
@@ -50,7 +41,8 @@ class QueryClassifier:
 
         for category, keywords in self.keyword_map.items():
             for keyword in keywords:
-                if keyword in query_lower:
+                # Only at the start of a word, so that "cess" (a tax) isn't found in "process"
+                if re.search(rf"\b{re.escape(keyword)}", query_lower):
                     scores[category] += 1
 
         best_score = max(scores.values())
@@ -70,7 +62,6 @@ Classify this query into exactly ONE category:
 - tax: GST, income tax, TDS, advance tax, tax filing, ITC
 - regulatory: RBI guidelines, loans, NPA, restructuring, banking rules
 - scheme: Government schemes like MUDRA, Udyam registration, subsidies
-- research: Industry benchmarks, sector trends, market data
 - financial: Business own financial data, their specific numbers
 - general: Spans multiple categories or unclear
 
@@ -83,11 +74,7 @@ SEARCH_TERMS: <3-5 key terms to search for>
 REASONING: <one sentence why>"""
 
         try:
-            time.sleep(4)
-            response = self.client.models.generate_content(model=GEMINI_MODEL, contents=prompt)
-            text = response.text.strip()
-
-            lines = text.split('\n')
+            lines = ask_gemini(self.client, prompt).split('\n')
             result = {
                 "category": "general",
                 "confidence": "low",
@@ -97,7 +84,9 @@ REASONING: <one sentence why>"""
 
             for line in lines:
                 if line.startswith("CATEGORY:"):
-                    result["category"] = line.split(":", 1)[1].strip().lower()
+                    category = line.split(":", 1)[1].strip().lower()
+                    if category in self.keyword_map:  # Anything else stays "general"
+                        result["category"] = category
                 elif line.startswith("CONFIDENCE:"):
                     result["confidence"] = line.split(":", 1)[1].strip().lower()
                 elif line.startswith("SEARCH_TERMS:"):
@@ -108,12 +97,13 @@ REASONING: <one sentence why>"""
 
             return result
 
-        except Exception as e:
+        except GeminiUnavailable as e:
+            print(f"Warning: Could not ask Gemini for the category: {e}")
             return {
                 "category": self.classify_fast(query),
                 "confidence": "low",
                 "search_terms": query.split()[:5],
-                "reasoning": f"Fallback to keyword: {e}"
+                "reasoning": "Fallback to keyword, because Gemini didn't reply"
             }
 
     def classify(self, query: str) -> dict:
@@ -136,6 +126,15 @@ REASONING: <one sentence why>"""
                 "confidence": "medium",
                 "search_terms": query.split()[:5],
                 "reasoning": f"Keywords tie between {', '.join(top)}",
+                "method": "keyword"
+            }
+
+        if self.client is None:
+            return {
+                "category": "general",
+                "confidence": "low",
+                "search_terms": query.split()[:5],
+                "reasoning": "No keyword matched, and there is no Gemini key to ask",
                 "method": "keyword"
             }
 

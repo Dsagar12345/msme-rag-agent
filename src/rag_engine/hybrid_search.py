@@ -6,7 +6,6 @@ import re
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 from rank_bm25 import BM25Okapi
 from src.rag_engine.vector_store import MSMEVectorStore
-from google import genai
 
 class HybridSearchEngine:
     """
@@ -112,11 +111,13 @@ class HybridSearchEngine:
             }
 
         # ── Combine Scores ─────────────────────────────────────────
+        # Match the two result lists on the whole text. Every GST return of a business starts
+        # with the same words, so matching on the start alone would keep only one of them.
         combined = {}
 
         # Add semantic results
         for r in semantic_results:
-            chunk_id = r["metadata"].get("source_file", "") + r["text"][:30]
+            chunk_id = r["metadata"].get("source_file", "") + r["text"]
             combined[chunk_id] = {
                 "text": r["text"],
                 "metadata": r["metadata"],
@@ -126,7 +127,7 @@ class HybridSearchEngine:
 
         # Merge BM25 scores
         for chunk_id, bm25_data in bm25_results.items():
-            match_key = bm25_data["metadata"].get("source_file", "") + bm25_data["text"][:30]
+            match_key = bm25_data["metadata"].get("source_file", "") + bm25_data["text"]
             if match_key in combined:
                 combined[match_key]["bm25_score"] = bm25_data["bm25_score"]
             else:
