@@ -1,9 +1,12 @@
 venv/
 .env
+.streamlit/secrets.toml
 __pycache__/
 *.pyc
 data/chromadb/
 data/feedback.db
+data/msme.db
+data/msme.building
 data/raw/
 *.csv
 *.pdf

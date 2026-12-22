@@ -2,7 +2,63 @@
 import pdfplumber
 import os
 import json
+import re
+from collections import Counter
 from datetime import datetime
+from itertools import groupby
+
+# ── Text Cleanup ───────────────────────────────────────────────────
+ROMAN_NUMERAL = re.compile(r"\W*x{0,3}(ix|iv|v?i{0,3})\W*", re.IGNORECASE)
+
+def runs(word: str) -> list:
+    """Splits a word into repeated characters: "oobb" becomes [("o", 2), ("b", 2)]"""
+    return [(character, len(list(group))) for character, group in groupby(word)]
+
+def times_printed(word: str) -> int:
+    """
+    Some PDFs fake bold type by printing each letter two or three times, so "registration"
+    comes out as "rreeggiissttrraattiioonn". Returns how many times each character of a word
+    was printed: 2 or 3 for words like that, 1 for normal text.
+    """
+    if word in ("aa", "aaa"):
+        return len(word)
+    if ROMAN_NUMERAL.fullmatch(word):  # List numbers such as (xxiii)
+        return 1
+
+    lengths = [length for _, length in runs(word)]
+    if any(character.isdigit() for character in word):
+        # Real numbers don't repeat their commas and points, but "11,,0011,,0033" does
+        marks = [length for character, length in runs(word) if not character.isalnum()]
+        copies = min(marks, default=1)
+        return copies if copies in (2, 3) and all(length % copies == 0 for length in lengths) else 1
+
+    letters = [length for character, length in runs(word) if character.isalpha()]
+    repeated = [length for length in letters if length >= 2]
+    # One letter may be missing its copies, because a word can be cut at the edge of a chunk
+    if len(repeated) < 2 or len(letters) - len(repeated) > 1:
+        return 1
+    return 3 if Counter(repeated).most_common(1)[0][0] % 3 == 0 else 2
+
+def undouble(word: str, copies: int) -> str:
+    return "".join(character * max(1, round(length / copies)) for character, length in runs(word))
+
+def clean_text(text: str) -> str:
+    """Repairs two problems left by PDF extraction: repeated letters, and rupee signs read as backticks"""
+    # A link can start normally and only then repeat its letters
+    text = re.sub(r"(\(?https?://)(\S+)", lambda m: m[1] + undouble(m[2], times_printed(m[2])), text)
+
+    parts = re.split(r"(\s+)", text)  # Words at even positions, the spaces between them at odd ones
+    words = parts[::2]
+    copies = [times_printed(word) for word in words]
+    for i in range(1, len(words) - 1):
+        # "22" could be a real 22 or a repeated 2. If both neighbours are repeated, so is the number.
+        around = copies[i - 1]
+        if words[i].isdigit() and around > 1 and around == copies[i + 1]:
+            if all(length % around == 0 for _, length in runs(words[i])):
+                copies[i] = around
+    parts[::2] = [undouble(word, n) if n > 1 else word for word, n in zip(words, copies)]
+
+    return re.sub(r"\ufffd?`\s?(?=\d)", "₹", "".join(parts))
 
 # ── PDF Reader ─────────────────────────────────────────────────────
 def extract_text_from_pdf(pdf_path: str) -> str:
@@ -17,7 +73,7 @@ def extract_text_from_pdf(pdf_path: str) -> str:
     except Exception as e:
         print(f"   ❌ Error reading {pdf_path}: {e}")
         return ""
-    return text.strip()
+    return clean_text(text.strip())
 
 # ── Financial Smart Chunker ────────────────────────────────────────
 def chunk_financial_document(text: str, doc_name: str,
@@ -34,10 +90,13 @@ def chunk_financial_document(text: str, doc_name: str,
     while start < text_length:
         end = start + chunk_size
 
-        # Don't cut in the middle of a word
+        # Don't cut in the middle of a word, unless the word is so long that there's nowhere else to
         if end < text_length:
-            while end > start and text[end] not in [' ', '\n', '.']:
-                end -= 1
+            cut = end
+            while cut > start + overlap and text[cut] not in [' ', '\n', '.']:
+                cut -= 1
+            if cut > start + overlap:
+                end = cut
 
         chunk_text = text[start:end].strip()
 

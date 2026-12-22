@@ -2,15 +2,18 @@
 """Tests for the REST API in src/api/main.py.
 
 They need no Gemini key and no vector database: /ask uses a fake agent, and the
-health score and alerts run on six sample GST returns written to a temporary folder.
+health score and alerts run on six sample GST returns in a temporary database.
 
 Run from the project folder:  python -m pytest tests/test_api.py
 """
-import pandas as pd
+from datetime import date, timedelta
+
 import pytest
 from fastapi.testclient import TestClient
 
 from src.api import main
+from src.data_pipeline.generate_synthetic_data import BUSINESS_PROFILES, generate_business_profile
+from src.database.db import build_database
 
 client = TestClient(main.app)
 
@@ -28,29 +31,31 @@ GOOD_RESULT = {
 
 
 @pytest.fixture(autouse=True)
-def sample_data(tmp_path, monkeypatch):
-    """Points the API at a temporary data folder holding the real profiles and sample GST returns."""
-    profiles = main.PROJECT_ROOT / "data" / "processed" / "business_profiles.json"
-    (tmp_path / "business_profiles.json").write_text(profiles.read_text(encoding="utf-8"), encoding="utf-8")
-
-    rows = []
+def sample_database(tmp_path, monkeypatch):
+    """Points the API at a temporary database: the three real businesses, and six GST returns for one."""
+    returns = []
     for month, (revenue, days_late) in enumerate(SAMPLE_MONTHS, start=1):
-        gst = revenue * 0.18
-        rows.append({
+        tax = revenue * 0.18
+        due_date = date(2025, month + 1, 20)
+        returns.append({
             "business_id": "BIZ001",
-            "return_period": f"{month:02d}-2025",
+            "period_start": f"2025-{month:02d}-01",
             "taxable_value": revenue,
-            "itc_available": gst * 0.6,
-            "itc_utilized": gst * 0.5,
-            "net_gst_payable": gst * 0.5,
-            "filed_on_time": days_late == 0,
-            "late_filing_days": days_late,
+            "cgst_collected": tax / 2,
+            "sgst_collected": tax / 2,
+            "igst_collected": 0,
+            "itc_available": tax * 0.6,
+            "itc_utilized": tax * 0.5,
+            "net_gst_payable": tax * 0.5,
+            "due_date": due_date.isoformat(),
+            "filing_date": (due_date + timedelta(days=days_late)).isoformat(),
         })
-    pd.DataFrame(rows).to_csv(tmp_path / "gst_returns.csv", index=False)
 
-    monkeypatch.setattr(main, "DATA_DIR", tmp_path)
+    db_path = tmp_path / "msme.db"
+    build_database([generate_business_profile(b) for b in BUSINESS_PROFILES], returns, [], db_path)
+    monkeypatch.setattr(main, "DB_PATH", db_path)
     monkeypatch.setattr(main, "_agents", {})
-    return tmp_path
+    return db_path
 
 
 class FakeAgent:
@@ -99,6 +104,13 @@ def test_ask_returns_the_agents_answer(monkeypatch):
     assert agent.questions == ["How do I get a MUDRA loan?"]
 
 
+def test_ask_says_when_the_answer_could_not_be_checked(monkeypatch):
+    use_fake_agent(monkeypatch, {**GOOD_RESULT, "grounded": None})
+    response = client.post("/ask", json={"question": "How do I get a MUDRA loan?"})
+    assert response.status_code == 200
+    assert response.json()["grounded"] is None
+
+
 def test_ask_uses_biz001_by_default(monkeypatch):
     use_fake_agent(monkeypatch)
     response = client.post("/ask", json={"question": "What is Section 44AD?"})
@@ -123,13 +135,16 @@ def test_ask_rejects_empty_short_or_long_questions(monkeypatch, question):
     assert response.status_code == 422
 
 
-def test_ask_reports_gemini_failures_as_502(monkeypatch):
-    failed = {**GOOD_RESULT, "answer": "Could not generate an answer: 429 quota exceeded",
-              "grounded": False, "error": True}
-    use_fake_agent(monkeypatch, failed)
+@pytest.mark.parametrize("problem, status_code, message", [
+    ("limit", 503, "limit on Gemini answers is used up"),
+    ("busy", 503, "Try again in a minute"),
+    ("error", 502, "Gemini didn't answer"),
+])
+def test_ask_says_why_there_is_no_answer(monkeypatch, problem, status_code, message):
+    use_fake_agent(monkeypatch, {**GOOD_RESULT, "grounded": None, "error": True, "problem": problem})
     response = client.post("/ask", json={"question": "How do I file GSTR-3B?"})
-    assert response.status_code == 502
-    assert "quota exceeded" in response.json()["detail"]
+    assert response.status_code == status_code
+    assert message in response.json()["detail"]
 
 
 def test_ask_without_api_key_returns_503(monkeypatch):
@@ -145,6 +160,7 @@ def test_ask_outside_project_folder_returns_503(monkeypatch, tmp_path):
     response = client.post("/ask", json={"question": "How do I file GSTR-3B?"})
     assert response.status_code == 503
     assert "project folder" in response.json()["detail"]
+    assert "/" not in response.json()["detail"]  # Where the server keeps its files is nobody's business
 
 
 # ── Health score and alerts ────────────────────────────────────────
@@ -172,8 +188,8 @@ def test_health_score_business_without_returns():
     assert "No GST returns" in response.json()["detail"]
 
 
-def test_health_score_without_gst_data(sample_data):
-    (sample_data / "gst_returns.csv").unlink()
+def test_health_score_without_a_database(sample_database):
+    sample_database.unlink()
     response = client.get("/businesses/BIZ001/health-score")
     assert response.status_code == 503
     assert "generate_synthetic_data.py" in response.json()["detail"]

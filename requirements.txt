@@ -1,0 +1,117 @@
+# Exact versions of every package, so the hosted app can't break when one of them releases an update.
+# Made from requirements.in. To change a package, edit that file and follow the note at its top.
+aiohappyeyeballs==2.7.1
+aiohttp==3.14.5
+aiohttp-retry==2.9.1
+aiosignal==1.4.0
+altair==6.4.0
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+attrs==26.1.0
+bcrypt==5.1.0
+build==1.6.1
+certifi==2026.11.20
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
+charset-normalizer==3.5.3
+chromadb==1.5.9
+click==8.5.1
+colorama==0.4.6 ; os_name == 'nt' or sys_platform == 'win32'
+cryptography==51.0.1
+distro==1.9.0
+durationpy==0.12
+fastapi==0.168.4
+filelock==4.7.0
+flatbuffers==26.12.11
+frozenlist==1.8.0
+fsspec==2026.9.0
+google-auth==2.63.7
+google-genai==3.12.0
+googleapis-common-protos==1.76.0
+grpcio==1.86.1
+h11==0.16.0
+hf-xet==1.8.2 ; platform_machine == 'AMD64' or platform_machine == 'ARM64' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'arm64' or platform_machine == 'x86_64'
+httpcore==1.0.9
+httpcore2==2.18.1 ; sys_platform != 'emscripten'
+httptools==0.9.0
+httpx==0.29.0
+httpx2==2.18.1
+httpx2-jsfetch==1.0 ; python_full_version >= '3.12' and sys_platform == 'emscripten'
+huggingface-hub==2.8.0
+idna==3.22
+importlib-resources==7.1.0
+itsdangerous==2.2.0
+jinja2==3.1.6
+jsonschema==4.26.0
+jsonschema-specifications==2025.9.1
+kubernetes==37.0.3
+markdown-it-py==4.4.0
+markupsafe==3.0.4
+mdurl==0.1.2
+mmh3==5.3.2
+multidict==7.3.0
+narwhals==2.31.0
+numpy==2.4.6 ; python_full_version < '3.12'
+numpy==2.5.5 ; python_full_version >= '3.12'
+oauthlib==4.0.1
+onnxruntime==1.32.0
+opentelemetry-api==1.46.2
+opentelemetry-exporter-otlp-common==0.67b2
+opentelemetry-exporter-otlp-proto-common==1.46.2
+opentelemetry-exporter-otlp-proto-grpc==1.46.2
+opentelemetry-proto==1.46.2
+opentelemetry-sdk==1.46.2
+opentelemetry-semantic-conventions==0.67b2
+orjson==3.13.0
+overrides==7.7.0
+packaging==26.4
+pandas==3.1.2
+pdfminer-six==20260107
+pdfplumber==0.11.11
+pillow==13.0.0
+propcache==0.5.4
+protobuf==7.37.1
+pyarrow==26.0.1
+pyasn1==0.6.5
+pyasn1-modules==0.4.2
+pybase64==1.5.4
+pycparser==3.12 ; implementation_name != 'PyPy' and platform_python_implementation != 'PyPy'
+pydantic==2.14.4
+pydantic-core==2.50.5
+pydantic-settings==2.16.4
+pydeck==0.9.4
+pygments==2.21.0
+pypdfium2==5.16.0
+pypika==0.51.1
+pyproject-hooks==1.3.3
+pysqlite3-binary==0.5.4.post2 ; platform_machine == 'x86_64' and sys_platform == 'linux'
+python-dateutil==4.0.0
+python-dotenv==1.2.4
+python-multipart==0.0.37
+pyyaml==6.0.5
+rank-bm25==0.2.2
+referencing==0.37.0
+requests==2.34.2
+requests-oauthlib==2.0.0
+rich==15.0.0
+rpds-py==2026.9.1
+shellingham==1.5.4
+sniffio==1.3.1
+starlette==1.11.2
+streamlit==1.69.0
+tenacity==9.1.4
+tokenizers==0.23.3
+tqdm==4.70.2
+truststore==0.10.5 ; sys_platform != 'emscripten'
+typer==0.29.5
+typing-extensions==4.16.0
+typing-inspection==0.4.5
+tzdata==2026.6
+urllib3==2.8.1
+uvicorn==0.58.0
+uvloop==0.24.0 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
+watchdog==7.1.1 ; sys_platform != 'emscripten'
+watchfiles==1.3.0
+websocket-client==1.9.2
+websockets==17.4
+yarl==1.25.1

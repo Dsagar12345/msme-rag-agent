@@ -1,0 +1,40 @@
+[browser]
+gatherUsageStats = false
+
+[client]
+# If something breaks, visitors see a short message and the details go to the logs.
+showErrorDetails = "none"
+
+[theme]
+# Both typefaces are by Indian foundries and include the rupee sign.
+font = "Hind:https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "'Anek Latin':https://fonts.googleapis.com/css2?family=Anek+Latin:wght@500;600;700&display=swap, sans-serif"
+headingFontSizes = ["2.5rem", "1.6rem", "1.3rem"]
+headingFontWeights = [700, 600, 600]
+baseRadius = "4px"
+paddingTop = "1.5rem"
+paddingBottom = "4rem"
+
+[theme.light]
+primaryColor = "#3d48c4"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f3f4fb"
+textColor = "#1b1d2e"
+linkColor = "#3d48c4"
+borderColor = "#dcdfee"
+grayTextColor = "#5d6178"
+blueColor = "#3d48c4"
+blueBackgroundColor = "#eef0fc"
+blueTextColor = "#2e379c"
+
+[theme.dark]
+primaryColor = "#8c97ff"
+backgroundColor = "#14151f"
+secondaryBackgroundColor = "#1f2130"
+textColor = "#e8eaf6"
+linkColor = "#a5adff"
+borderColor = "#34384f"
+grayTextColor = "#a3a7bd"
+blueColor = "#8c97ff"
+blueBackgroundColor = "#23284a"
+blueTextColor = "#b9bfff"

@@ -1,41 +1,86 @@
 # src/rag_engine/vector_store.py
-import chromadb
-from chromadb.config import Settings
+import hashlib
 import json
 import os
-from sentence_transformers import SentenceTransformer
+import sqlite3
+import sys
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+# ChromaDB refuses to start on SQLite older than 3.35, and Streamlit Community Cloud has 3.34.
+# requirements.txt installs a newer copy on Linux. Use it, but only where it's needed.
+if sqlite3.sqlite_version_info < (3, 35, 0):
+    import pysqlite3
+    sys.modules["sqlite3"] = pysqlite3
+
+import chromadb
 import numpy as np
-from datetime import datetime
+
+from src.database.db import get_gst_returns, list_businesses
+from src.rag_engine.documents import gst_return_passage
 
 # ── Embedding Model ────────────────────────────────────────────────
 class EmbeddingModel:
     """
-    Loads sentence transformer model for converting text to vectors.
-    all-MiniLM-L6-v2 is lightweight (80MB) and runs well on your GPU.
-    It converts any text into a 384-dimensional vector.
+    Converts any text into a 384-dimensional vector with all-MiniLM-L6-v2.
+
+    If sentence-transformers is installed, it runs the model (and uses your GPU if you have one).
+    If not, the copy of the same model that comes with ChromaDB does. Both give the same vectors,
+    but ChromaDB's copy needs no PyTorch, so it fits on a small free server.
+
+    Vectors for the documents are saved in data/processed/embeddings.npz. Loading them takes a
+    moment, where working them out takes about half a minute on two CPU cores.
     """
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2"):
-        print(f"Loading embedding model: {model_name}")
-        self.model = SentenceTransformer(model_name)
+    def __init__(self, model_name: str = "all-MiniLM-L6-v2",
+                 saved_file: str = "data/processed/embeddings.npz"):
+        self.model_name = model_name
+        self.saved_file = saved_file
+        self._encode = None  # Set by _load_model, the first time a vector has to be worked out
+        self._used = {}
+        self._saved = {}
+        if os.path.exists(saved_file):
+            with np.load(saved_file) as saved:
+                self._saved = dict(zip(saved["keys"].tolist(), saved["vectors"]))
+
+    def _load_model(self):
+        print(f"Loading embedding model: {self.model_name}")
+        try:
+            from sentence_transformers import SentenceTransformer
+            model = SentenceTransformer(self.model_name)
+            self._encode = lambda texts: model.encode(texts, batch_size=32, normalize_embeddings=True)
+        except ImportError:
+            from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
+            model = ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])
+            self._encode = lambda texts: np.array(model(texts))
         print("✅ Embedding model loaded")
 
+    def _work_out(self, texts: list) -> np.ndarray:
+        if self._encode is None:
+            self._load_model()
+        return self._encode(texts)
+
+    @staticmethod
+    def _key(text: str) -> str:
+        """Saved vectors are looked up by their text, so editing a document can't leave an old one behind."""
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
     def embed(self, texts: list) -> list:
-        """Convert list of texts to list of vectors"""
-        embeddings = self.model.encode(
-            texts,
-            batch_size=32,        # Process 32 chunks at a time (safe for 8GB RAM)
-            show_progress_bar=True,
-            normalize_embeddings=True  # Normalize for better similarity search
-        )
-        return embeddings.tolist()
+        """Convert list of texts to list of vectors, reusing saved ones"""
+        keys = [self._key(text) for text in texts]
+        new = [(key, text) for key, text in zip(keys, texts) if key not in self._saved]
+        if new:
+            for (key, _), vector in zip(new, self._work_out([text for _, text in new])):
+                self._saved[key] = vector
+        self._used.update({key: self._saved[key] for key in keys})
+        return [self._saved[key].tolist() for key in keys]
 
     def embed_single(self, text: str) -> list:
         """Convert single text to vector (used for query embedding)"""
-        embedding = self.model.encode(
-            text,
-            normalize_embeddings=True
-        )
-        return embedding.tolist()
+        return self._work_out([text])[0].tolist()
+
+    def save(self):
+        """Save every vector used in this run, for next time"""
+        np.savez_compressed(self.saved_file, keys=np.array(list(self._used)),
+                            vectors=np.array(list(self._used.values()), dtype=np.float32))
 
 
 # ── Vector Store ───────────────────────────────────────────────────
@@ -106,7 +151,7 @@ class MSMEVectorStore:
     def ingest_knowledge_base(self, chunks_file: str = "data/processed/knowledge_base_chunks.json"):
         """
         Ingests all 441 document chunks into ChromaDB.
-        Embeds each chunk and stores with metadata.
+        Embeds each chunk and stores with metadata. Chunks already there are updated.
         """
         print("\n" + "="*50)
         print("Ingesting Knowledge Base into Vector Store")
@@ -152,34 +197,15 @@ class MSMEVectorStore:
                         "relevance_keywords": ", ".join(c["metadata"]["relevance_keywords"])
                     })
 
-                # Generate embeddings
-                embeddings = self.embedding_model.embed(texts)
-
-                # Check for duplicate IDs and skip them
-                existing = collection.get(ids=ids)
-                existing_ids = set(existing["ids"])
-                
-                new_indices = [j for j, id in enumerate(ids) if id not in existing_ids]
-                
-                if not new_indices:
-                    print(f"   ⏭️  Batch {i//batch_size + 1}: already ingested, skipping")
-                    continue
-
-                # Filter to only new items
-                new_texts = [texts[j] for j in new_indices]
-                new_ids = [ids[j] for j in new_indices]
-                new_metadatas = [metadatas[j] for j in new_indices]
-                new_embeddings = [embeddings[j] for j in new_indices]
-
-                collection.add(
-                    documents=new_texts,
-                    embeddings=new_embeddings,
-                    metadatas=new_metadatas,
-                    ids=new_ids
+                collection.upsert(
+                    documents=texts,
+                    embeddings=self.embedding_model.embed(texts),
+                    metadatas=metadatas,
+                    ids=ids
                 )
 
-                total_ingested += len(new_indices)
-                print(f"   ✅ Batch {i//batch_size + 1}: {len(new_indices)} chunks ingested")
+                total_ingested += len(batch)
+                print(f"   ✅ Batch {i//batch_size + 1}: {len(batch)} chunks ingested")
 
         print(f"\n✅ Total ingested: {total_ingested} chunks")
         return total_ingested
@@ -196,43 +222,19 @@ class MSMEVectorStore:
 
         # Convert GST records to searchable text summaries
         for record in gst_data:
-            text = (
-                f"GST Return for {record.get('business_name', '')} "
-                f"Period: {record.get('return_period', '')}. "
-                f"Taxable value: Rs {record.get('taxable_value', 0):,.0f}. "
-                f"Total tax collected: Rs {record.get('total_tax_collected', 0):,.0f}. "
-                f"ITC utilized: Rs {record.get('itc_utilized', 0):,.0f}. "
-                f"Net GST payable: Rs {record.get('net_gst_payable', 0):,.0f}. "
-                f"Filed on time: {record.get('filed_on_time', True)}. "
-                f"Late by {record.get('late_filing_days', 0)} days."
-            )
-            doc_id = f"{business_id}_gst_{record.get('return_period', '').replace('-', '_')}"
-            documents.append(text)
-            ids.append(doc_id)
-            metadatas.append({
-                "business_id": business_id,
-                "data_type": "gst_return",
-                "period": record.get("return_period", ""),
-                "category": "financial",
-                "authority": "business_data"
-            })
+            passage = gst_return_passage(business_id, record)
+            documents.append(passage["text"])
+            ids.append(f"{business_id}_gst_{record.get('return_period', '').replace('-', '_')}")
+            metadatas.append(passage["metadata"])
 
         if documents:
-            embeddings = self.embedding_model.embed(documents)
-            
-            # Check existing before adding
-            existing = collection.get(ids=ids)
-            existing_ids = set(existing["ids"])
-            new_indices = [i for i, id in enumerate(ids) if id not in existing_ids]
-            
-            if new_indices:
-                collection.add(
-                    documents=[documents[i] for i in new_indices],
-                    embeddings=[embeddings[i] for i in new_indices],
-                    metadatas=[metadatas[i] for i in new_indices],
-                    ids=[ids[i] for i in new_indices]
-                )
-                print(f"✅ Ingested {len(new_indices)} GST records for {business_id}")
+            collection.upsert(
+                documents=documents,
+                embeddings=self.embedding_model.embed(documents),
+                metadatas=metadatas,
+                ids=ids
+            )
+            print(f"✅ Ingested {len(documents)} GST records for {business_id}")
 
     def semantic_search(self, query: str, category: str = None,
                         n_results: int = 5, business_id: str = None) -> list:
@@ -276,7 +278,8 @@ class MSMEVectorStore:
                         "collection": collection.name
                     })
             except Exception as e:
-                continue
+                # Keyword search still runs, so carry on, but don't hide the problem
+                print(f"Warning: Could not search {collection.name}: {e}")
 
         # Sort by similarity score (highest first)
         results.sort(key=lambda x: x["score"], reverse=True)
@@ -296,23 +299,22 @@ class MSMEVectorStore:
 
 
 # ── Main Runner ────────────────────────────────────────────────────
-if __name__ == "__main__":
-    import pandas as pd
-
-    # Initialize vector store
+def build_vector_store() -> MSMEVectorStore:
+    """Loads the documents and every business's GST returns into the vector database"""
     store = MSMEVectorStore()
-
-    # Ingest knowledge base documents
     store.ingest_knowledge_base()
 
-    # Ingest financial data for each business
     print("\n📥 Ingesting business financial data...")
-    gst_df = pd.read_csv("data/processed/gst_returns.csv")
-    
-    for business_id in gst_df["business_id"].unique():
-        biz_gst = gst_df[gst_df["business_id"] == business_id].to_dict("records")
-        store.ingest_financial_data(business_id, biz_gst, [])
-        print(f"   ✅ {business_id} financial data ingested")
+    for business in list_businesses():
+        business_id = business["business_id"]
+        store.ingest_financial_data(business_id, get_gst_returns(business_id), [])
+
+    return store
+
+
+if __name__ == "__main__":
+    store = build_vector_store()
+    store.embedding_model.save()
 
     # Show stats
     store.get_stats()
