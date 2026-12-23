@@ -2,7 +2,7 @@
 
 [![Tests](https://github.com/Dsagar12345/msme-rag-agent/actions/workflows/tests.yml/badge.svg)](https://github.com/Dsagar12345/msme-rag-agent/actions/workflows/tests.yml)
 
-Answers tax, loan and government-scheme questions for small Indian businesses. Each answer uses public documents and the business's own GST figures, and cites its sources.
+Answers tax, loan and government-scheme questions for small Indian businesses, in English, Hindi or Hinglish. Each answer uses public documents and the business's own GST figures, and cites its sources.
 
 It has a dashboard, a REST API, and a SQL database of sample GST returns and bank entries.
 
@@ -10,18 +10,43 @@ It has a dashboard, a REST API, and a SQL database of sample GST returns and ban
 
 ## How a question is answered
 
-1. `query_classifier.py` sorts the question into tax, regulatory, scheme or financial. It matches keywords first and asks Gemini only if none match. On a tie, the agent searches every category.
-2. `hybrid_search.py` searches that category in two ways: BM25 for exact terms such as "Section 44AD", and embeddings for meaning. It merges the scores (40% and 60%) and keeps the best five passages. For questions about the business's own figures, such as "What was my revenue last month?", its three latest GST returns come first, straight from the SQL database.
+1. `hybrid_search.py` searches every document in two ways: BM25 for exact terms such as "Section 44AD", and embeddings for meaning, which also match a question in Hindi with a document in English. It merges the two lists by rank (reciprocal rank fusion) and keeps the best five passages.
+2. `query_classifier.py` checks whether the question is about the business's own figures, such as "What was my revenue last month?". If so, its three latest GST returns come first, straight from the SQL database.
 3. `rag_agent.py` puts those passages and a summary of the business's last six GST returns into one prompt, and asks Gemini for an answer with sources. Each passage carries its document's date, so the answer can say when a rule may have changed.
 4. A second Gemini call compares the whole answer with the passages and GST figures it was given, and sets a `grounded` flag on the result: true, false, or null if the check couldn't run.
 
 Every Gemini call goes through `gemini.py`, which keeps calls at least five seconds apart, stops at 60 an hour, and gives up on a call after 30 seconds.
 
-| Question | Category | Best source found |
-|---|---|---|
-| How do I file my GSTR-3B return? | tax | `gst_concept_guide.pdf` |
-| How to register under the Udyam portal? | scheme | `udyam_registration_guide.pdf` |
-| What relief is there if I cannot repay my loan? | regulatory | `rbi_msme_resolution.pdf` |
+## How well the search works
+
+An answer can only be right if the search finds the right passage. [`evaluation/questions.json`](evaluation/questions.json) has 98 questions that the documents can answer, with 28 of them also in Hinglish and in Hindi. This is how often the answer was in the five passages that Gemini gets:
+
+| | English (98) | Hinglish (28) | Hindi (28) |
+|---|---|---|---|
+| Before, on 22 December 2026 | 69 | 16 | 3 |
+| **Now** | **93 (95%)** | **25 (89%)** | **23 (82%)** |
+
+These are the changes, added one at a time:
+
+| | English | Hinglish | Hindi |
+|---|---|---|---|
+| Search every document, instead of only one category | 69 | 14 | 1 |
+| Split the documents at their headings instead of every 500 characters, and search their titles too | 86 | 20 | 2 |
+| Leave out filler words such as "how many", and match word stems | 91 | 23 | 2 |
+| Merge the two lists by rank instead of adding up scores | 90 | 22 | 2 |
+| Use a multilingual embedding model | 93 | 25 | 23 |
+
+- Merging by rank didn't find more. It is there because it has no weights to set by hand.
+- Before, Gemini sorted some questions into a category, and only those documents were searched. The first table counts as if it always picked the right one. Even then the limit didn't help, so that Gemini call is gone.
+- The questions were also used while building the search, so expect somewhat lower scores on new ones. On 26 that were written afterwards, before they were added to the set, it went from 18 to 24.
+
+To run it, which needs no Gemini key:
+
+```
+python evaluation/evaluate_search.py
+```
+
+It also lists the questions that were missed. GitHub runs it on every pull request and every change to `main`, and fails if a score drops below its minimum.
 
 ## What is in the repo
 
@@ -29,12 +54,14 @@ Every Gemini call goes through `gemini.py`, which keeps calls at least five seco
 |---|---|
 | `streamlit_app.py`, `src/dashboard` | The Streamlit dashboard |
 | `src/database` | The SQL: table definitions, one file per query, and the Python that runs them |
-| `src/data_pipeline` | Splits PDFs into chunks, and generates sample GST and bank data |
-| `src/rag_engine` | The classifier, ChromaDB vector store, hybrid search and agent |
+| `src/data_pipeline` | Splits the documents into passages, and generates sample GST and bank data |
+| `src/rag_engine` | The embedding model, ChromaDB vector store, hybrid search and agent |
 | `src/financial_intelligence` | A health score and alerts worked out from GST returns, without an LLM |
 | `src/api` | A FastAPI app that serves the agent, health score and alerts over HTTP |
+| `evaluation` | The questions that the search is scored on, and the script that scores it |
 | `tests` | Tests for all of the above, and a setup check |
-| `data/processed` | 320 chunks from six documents by RBI, CBIC, the Income Tax Department, MUDRA and the Ministry of MSME, with their saved embeddings |
+| `data/documents` | Six documents by RBI, CBIC, the Income Tax Department, MUDRA and the Ministry of MSME, as Markdown |
+| `data/processed` | The 178 passages made from them, with their saved embeddings |
 
 ## Run it
 
@@ -58,14 +85,14 @@ Then start the dashboard:
 streamlit run streamlit_app.py
 ```
 
-The first start creates the sample data and the search database, which takes a few seconds. Without a key, everything except the written answers still works, and the Ask tab shows the passages it found.
+The first start creates the sample data and the search database, and the first question downloads the embedding model (123 MB). Without a key, everything except the written answers still works, and the Ask tab shows the passages it found.
 
 Two more settings can go in `.env`:
 
 | Setting | What it does | Default |
 |---|---|---|
 | `GEMINI_MODEL` | The Gemini model that writes the answers | `gemini-3.5-flash-lite` |
-| `GEMINI_CALLS_PER_HOUR` | The most Gemini calls the app makes in an hour, for all visitors together. An answer takes two or three. | `60` |
+| `GEMINI_CALLS_PER_HOUR` | The most Gemini calls the app makes in an hour, for all visitors together. An answer takes two. | `60` |
 
 ### From the command line
 
@@ -82,8 +109,6 @@ python src/financial_intelligence/health_scorer.py
 python src/financial_intelligence/alert_system.py
 ```
 
-If you already have a `data/chromadb` folder from before 16 December 2026, delete it. Older databases used a different distance measure, which makes the scores wrong.
-
 ## The SQL database
 
 The sample data is in a SQLite file, `data/msme.db`, with three tables:
@@ -99,11 +124,28 @@ The sample data is in a SQLite file, `data/msme.db`, with three tables:
 - [`queries/`](src/database/queries) has one file per question. They use window functions, a self-join, a common table expression and conditional sums.
 - The dashboard and API open the database read-only.
 
+## The documents
+
+Each document is a Markdown file with a `## ` line above every section. A passage is one section, or part of a long one with the heading repeated. To replace or add a document:
+
+1. Give its title, publisher and date in [`documents.py`](src/rag_engine/documents.py).
+2. Put the Markdown file in `data/documents`. If you only have a PDF, put it in `data/knowledge_base`, and the next step makes a first version for you to check.
+3. Run these from the project folder:
+
+   ```
+   python src/data_pipeline/document_processor.py
+   python src/rag_engine/vector_store.py
+   ```
+
+4. Add a few questions about it to `evaluation/questions.json`, and run the evaluation.
+
 ## The embedding model
 
-Search uses `all-MiniLM-L6-v2`. By default it runs the copy that comes with ChromaDB, which needs no PyTorch. If you install `sentence-transformers`, it runs through PyTorch and can use a GPU. The two give the same vectors, but the first needs about 375 MB of memory instead of 650 MB.
+Search uses [`multilingual-e5-small`](https://huggingface.co/intfloat/multilingual-e5-small) in a [118 MB version](https://huggingface.co/Xenova/multilingual-e5-small) that runs without PyTorch. It finds as much as the full 470 MB version. The whole dashboard needs about 480 MB of memory, and 550 MB at its peak.
 
-Vectors for the documents are saved in `data/processed/embeddings.npz` and looked up by their text. After changing the documents, run `vector_store.py` to update them.
+The model is downloaded to `data/models` the first time it's needed. If that fails, search carries on by keyword alone, which hardly works for questions in Hindi script.
+
+Vectors for the passages are saved in `data/processed/embeddings.npz` and looked up by their text, so only questions have to be worked out.
 
 ## Run the API
 
@@ -131,7 +173,7 @@ curl -X POST http://127.0.0.1:8000/ask \
   -d '{"question": "How can I apply for a MUDRA loan?", "business_id": "BIZ001"}'
 ```
 
-The first question loads the embedding model, so it takes longer. After that, an answer takes several seconds, because of the gap between Gemini calls. All businesses share one embedding model and one BM25 index.
+The first question loads the embedding model, so it takes longer. After that, an answer takes several seconds, because of the gap between Gemini calls. All businesses share one embedding model and one keyword index.
 
 If the key is missing, the database is empty or the Gemini limit is used up, `/ask` returns a 503 error that says what to do. If Gemini doesn't answer, it returns a 502 error. The details of a Gemini error go to the server's logs and not to the caller.
 
@@ -156,7 +198,7 @@ Anyone with the link can ask questions, and they all use your key. Use one from 
 
 If the app breaks, visitors see a short message. The details are in the app's logs, under **Manage app**.
 
-The app sleeps after 12 hours without a visitor, and the next visitor has to wake it.
+The app sleeps after 12 hours without a visitor, and the next visitor has to wake it. The first question after that takes a little longer, because the app downloads the embedding model again.
 
 ## Tests
 
@@ -165,13 +207,17 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-They need no Gemini key. The SQL queries are checked against the same sums done in pandas. GitHub runs the tests on every pull request and every change to `main`.
+They need no Gemini key and no model download. The SQL queries are checked against the same sums done in pandas. GitHub runs the tests on every pull request and every change to `main`.
+
+To check a new installation, including the model download and a real call to Gemini, run `python tests/test_setup.py`.
 
 ## Limits
 
 - The GST and bank figures are synthetic, with 18% GST on everything.
 - Some source documents are out of date. The GST guide is from January 2018, the loan relief in one RBI document closed to new requests in September 2021, and two documents give the old ₹10 lakh limit for loans without collateral. The dashboard shows each document's date and what has changed since, and the agent passes both to Gemini. Those notes are written by hand in `documents.py`, so they need updating when a rule changes.
-- The documents and the embedding model are in English. Questions written in Hindi script find the wrong passages.
+- The documents are in English. About one in five questions in Hindi script doesn't find the right passage, so ask in English when it matters.
+- The search is scored, but Gemini's written answers aren't yet.
+- The tables of tax rates in the income tax document are jumbled, because the columns of the PDF run into each other.
 - The Udyam document is a 2020 statistics bulletin, not a registration guide, so answers about registering are thin.
 - The grounding check is another Gemini call, so it can be wrong too.
 - Answers are for information and don't replace a chartered accountant.

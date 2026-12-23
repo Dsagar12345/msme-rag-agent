@@ -23,3 +23,25 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest
+
+  # Asks the search every question in evaluation/questions.json, and fails if it finds fewer answers
+  # than it should. The scores are on the page of each run.
+  search-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - uses: actions/cache@v6
+        with:
+          path: data/models
+          key: embedding-model-${{ hashFiles('src/rag_engine/vector_store.py') }}
+          restore-keys: embedding-model-
+      - run: pip install -r requirements.txt
+      - run: python evaluation/evaluate_search.py --check

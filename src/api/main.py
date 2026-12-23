@@ -88,7 +88,7 @@ def load_gst_records(business_id: str) -> list[dict]:
 
 
 # ── Agents ─────────────────────────────────────────────────────────
-# Loading the embedding model and building the BM25 index takes a while, so it
+# Loading the embedding model and building the keyword index takes a while, so it
 # happens once, on the first question, and every business's agent shares them.
 _shared_components = {}
 _agents = {}
@@ -116,7 +116,7 @@ def _build_agent(business_id: str):
 
     if not _shared_components:
         vector_store = MSMEVectorStore()
-        if sum(collection.count() for collection in vector_store.collections.values()) == 0:
+        if vector_store.passages.count() == 0:
             raise HTTPException(
                 status_code=503,
                 detail="The vector database is empty. Run: python src/rag_engine/vector_store.py",

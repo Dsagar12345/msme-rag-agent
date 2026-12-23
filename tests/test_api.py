@@ -1,7 +1,7 @@
 # tests/test_api.py
 """Tests for the REST API in src/api/main.py.
 
-They need no Gemini key and no vector database: /ask uses a fake agent, and the
+They need no Gemini key and no vector database: /ask uses a fake agent or database, and the
 health score and alerts run on six sample GST returns in a temporary database.
 
 Run from the project folder:  python -m pytest tests/test_api.py
@@ -14,6 +14,7 @@ from fastapi.testclient import TestClient
 from src.api import main
 from src.data_pipeline.generate_synthetic_data import BUSINESS_PROFILES, generate_business_profile
 from src.database.db import build_database
+from src.rag_engine import vector_store
 
 client = TestClient(main.app)
 
@@ -161,6 +162,39 @@ def test_ask_outside_project_folder_returns_503(monkeypatch, tmp_path):
     assert response.status_code == 503
     assert "project folder" in response.json()["detail"]
     assert "/" not in response.json()["detail"]  # Where the server keeps its files is nobody's business
+
+
+class FakeVectorStore:
+    """A vector database with a set number of passages, that finds nothing."""
+    number_of_passages = 0
+
+    def __init__(self):
+        self.passages = type("Collection", (), {"count": lambda _: self.number_of_passages})()
+
+    def semantic_search(self, query, n_results=5):
+        return []
+
+
+@pytest.fixture
+def fake_vector_store(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    monkeypatch.setattr(vector_store, "MSMEVectorStore", FakeVectorStore)
+    monkeypatch.setattr(main, "_shared_components", {})
+    return FakeVectorStore
+
+
+def test_ask_with_an_empty_vector_database_returns_503(fake_vector_store):
+    response = client.post("/ask", json={"question": "How do I file GSTR-3B?"})
+    assert response.status_code == 503
+    assert "vector_store.py" in response.json()["detail"]
+
+
+def test_agents_share_one_search_engine(fake_vector_store, monkeypatch):
+    monkeypatch.setattr(fake_vector_store, "number_of_passages", 1)
+    first, second = main.get_agent("BIZ001"), main.get_agent("BIZ002")
+    assert first is not second
+    assert first.search_engine is second.search_engine
+    assert len(first.search("How do I file GSTR-3B?")[1]) == 5
 
 
 # ── Health score and alerts ────────────────────────────────────────
