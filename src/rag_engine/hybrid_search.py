@@ -1,187 +1,101 @@
 # src/rag_engine/hybrid_search.py
-import sys
-import os
 import json
+import os
 import re
+import sys
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+import snowballstemmer
 from rank_bm25 import BM25Okapi
+
+from src.rag_engine.documents import searchable_text
 from src.rag_engine.vector_store import MSMEVectorStore
+
+CANDIDATES = 25  # How many passages each of the two searches puts forward
+
+# Words that say nothing about the subject. The documents rarely ask questions, so to a keyword
+# search "how many" looks like a rare and important term, and it would find tables of numbers.
+FILLER_WORDS = frozenset("""
+    a about after all also an and any are as at be been before being but by can could did do does each few for
+    from get had has have he her here his how i if in into is it its just many may me more most much must my no
+    nor not now of off on once only or other our out over own per same shall she should so some such than that
+    the their them then there these they this those through to too under until up upon was we were what when
+    where which while who whom why will with would you your
+""".split())
+
+
+def keywords(text: str) -> list:
+    """The words worth matching, cut back to their stems so that "loans" also finds "loan"."""
+    words = re.sub(r"[^a-z0-9]+", " ", text.lower()).split()
+    words = [word for word in words if word not in FILLER_WORDS and (len(word) > 1 or word.isdigit())]
+    return snowballstemmer.stemmer("english").stemWords(words)  # A stemmer can't be shared between threads
+
+
+def merge_by_rank(*rankings: list, k: int = 60) -> list:
+    """
+    Reciprocal rank fusion: each ID gets 1 / (60 + its place) from every list it is in.
+
+    Places can be added up where scores can't: a keyword score of 12 and a meaning score of 0.8 are
+    on different scales. 60 is the usual value. It stops one first place from beating two good ones.
+    """
+    scores = {}
+    for ranking in rankings:
+        for place, item in enumerate(ranking, start=1):
+            scores[item] = scores.get(item, 0) + 1 / (k + place)
+    return sorted(scores, key=scores.get, reverse=True)
+
 
 class HybridSearchEngine:
     """
-    Combines BM25 (keyword) + Semantic (meaning) search.
-    BM25 is great for exact terms like 'Section 44AD' or 'MUDRA'.
-    Semantic is great for meaning like 'how to reduce tax burden'.
-    Together they cover everything.
+    Searches every document in two ways, and merges the results.
+
+    Keywords (BM25) are best for exact terms such as "Section 44AD". Meaning (embeddings) is best for
+    questions in other words than the document's, or in another language.
     """
 
-    def __init__(self, vector_store: MSMEVectorStore):
+    def __init__(self, vector_store: MSMEVectorStore,
+                 chunks_file: str = "data/processed/knowledge_base_chunks.json"):
         self.vector_store = vector_store
-        self.bm25_index = {}
-        self.chunk_registry = {}
-        self._build_bm25_index()
+        with open(chunks_file, "r", encoding="utf-8") as f:
+            self.passages = {passage["chunk_id"]: passage for passage in json.load(f)}
+        self.bm25 = BM25Okapi([keywords(searchable_text(passage)) for passage in self.passages.values()])
+        print(f"✅ Keyword index built for {len(self.passages)} passages")
 
-    def _tokenize(self, text: str) -> list:
-        """Simple tokenizer — lowercase, remove punctuation"""
-        text = text.lower()
-        text = re.sub(r'[^a-z0-9\s]', ' ', text)
-        return [t for t in text.split() if len(t) > 2]
+    def keyword_search(self, query: str, n_results: int = 5) -> list:
+        """The IDs of the passages that share the most telling words with the question, best first."""
+        scores = dict(zip(self.passages, self.bm25.get_scores(keywords(query))))
+        return [chunk_id for chunk_id in sorted(scores, key=scores.get, reverse=True)[:n_results]
+                if scores[chunk_id] > 0]
 
-    def _build_bm25_index(self):
-        """
-        Builds BM25 index from knowledge_base_chunks.json.
-        BM25 works on exact keyword matching — great for
-        financial terms, section numbers, scheme names.
-        """
-        print("Building BM25 index...")
+    def hybrid_search(self, query: str, n_results: int = 5) -> list:
+        """The best passages from both searches, each with its place in either (None if it wasn't found)."""
+        by_meaning = [found["chunk_id"] for found in self.vector_store.semantic_search(query, CANDIDATES)
+                      if found["chunk_id"] in self.passages]  # The database may be older than the file
+        by_keyword = self.keyword_search(query, CANDIDATES)
 
-        with open("data/processed/knowledge_base_chunks.json", "r", encoding="utf-8") as f:
-            chunks = json.load(f)
+        def place(chunk_id, ranking):
+            return ranking.index(chunk_id) + 1 if chunk_id in ranking else None
 
-        # Group by category
-        category_chunks = {}
-        for chunk in chunks:
-            cat = chunk["metadata"]["category"]
-            # The vector store keeps compliance documents with the schemes, so do the same here.
-            if cat == "compliance":
-                cat = "scheme"
-            if cat not in category_chunks:
-                category_chunks[cat] = []
-            category_chunks[cat].append(chunk)
-
-        # Build BM25 for each category
-        for category, cat_chunks in category_chunks.items():
-            tokenized = [self._tokenize(c["text"]) for c in cat_chunks]
-            self.bm25_index[category] = BM25Okapi(tokenized)
-            self.chunk_registry[category] = cat_chunks
-
-        # Also build a global index across all chunks
-        all_tokenized = [self._tokenize(c["text"]) for c in chunks]
-        self.bm25_index["all"] = BM25Okapi(all_tokenized)
-        self.chunk_registry["all"] = chunks
-
-        print(f"✅ BM25 index built for {len(category_chunks)} categories + global")
-
-    def hybrid_search(self, query: str, category: str = None,
-                      n_results: int = 5, 
-                      semantic_weight: float = 0.6,
-                      bm25_weight: float = 0.4,
-                      business_id: str = None) -> list:
-        """
-        Hybrid search combining BM25 + Semantic scores.
-        
-        Weights: 60% semantic + 40% BM25 by default.
-        For exact financial terms (GST section numbers etc),
-        increase bm25_weight. For conceptual queries, 
-        increase semantic_weight.
-        """
-        # ── Semantic Search ────────────────────────────────────────
-        semantic_results = self.vector_store.semantic_search(
-            query=query,
-            category=category,
-            n_results=n_results * 2,  # Get more then filter
-            business_id=business_id
-        )
-
-        # ── BM25 Search ────────────────────────────────────────────
-        index_key = category if category in self.bm25_index else "all"
-        bm25 = self.bm25_index[index_key]
-        chunks = self.chunk_registry[index_key]
-
-        query_tokens = self._tokenize(query)
-        bm25_scores = bm25.get_scores(query_tokens)
-
-        # Get top BM25 results
-        top_bm25_indices = sorted(
-            range(len(bm25_scores)),
-            key=lambda i: bm25_scores[i],
-            reverse=True
-        )[:n_results * 2]
-
-        # Normalize BM25 scores to 0-1 range
-        max_bm25 = max(bm25_scores) if max(bm25_scores) > 0 else 1
-        bm25_results = {}
-        for idx in top_bm25_indices:
-            chunk = chunks[idx]
-            normalized_score = bm25_scores[idx] / max_bm25
-            bm25_results[chunk["chunk_id"]] = {
-                "text": chunk["text"],
-                "metadata": chunk["metadata"],
-                "bm25_score": normalized_score
+        return [
+            {
+                "text": self.passages[chunk_id]["text"],
+                "metadata": self.passages[chunk_id]["metadata"],
+                "meaning_rank": place(chunk_id, by_meaning),
+                "keyword_rank": place(chunk_id, by_keyword),
             }
-
-        # ── Combine Scores ─────────────────────────────────────────
-        # Match the two result lists on the whole text. Every GST return of a business starts
-        # with the same words, so matching on the start alone would keep only one of them.
-        combined = {}
-
-        # Add semantic results
-        for r in semantic_results:
-            chunk_id = r["metadata"].get("source_file", "") + r["text"]
-            combined[chunk_id] = {
-                "text": r["text"],
-                "metadata": r["metadata"],
-                "semantic_score": max(0, r["score"]),
-                "bm25_score": 0.0
-            }
-
-        # Merge BM25 scores
-        for chunk_id, bm25_data in bm25_results.items():
-            match_key = bm25_data["metadata"].get("source_file", "") + bm25_data["text"]
-            if match_key in combined:
-                combined[match_key]["bm25_score"] = bm25_data["bm25_score"]
-            else:
-                combined[match_key] = {
-                    "text": bm25_data["text"],
-                    "metadata": bm25_data["metadata"],
-                    "semantic_score": 0.0,
-                    "bm25_score": bm25_data["bm25_score"]
-                }
-
-        # Calculate final hybrid score
-        results = []
-        for key, data in combined.items():
-            hybrid_score = (
-                semantic_weight * data["semantic_score"] +
-                bm25_weight * data["bm25_score"]
-            )
-            results.append({
-                "text": data["text"],
-                "metadata": data["metadata"],
-                "hybrid_score": round(hybrid_score, 4),
-                "semantic_score": round(data["semantic_score"], 4),
-                "bm25_score": round(data["bm25_score"], 4)
-            })
-
-        # Sort by hybrid score
-        results.sort(key=lambda x: x["hybrid_score"], reverse=True)
-        return results[:n_results]
+            for chunk_id in merge_by_rank(by_meaning, by_keyword)[:n_results]
+        ]
 
 
 # ── Test ───────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    print("="*55)
-    print("Testing Hybrid Search Engine")
-    print("="*55)
-
-    store = MSMEVectorStore()
-    engine = HybridSearchEngine(store)
-
-    test_queries = [
-        ("What is GST input tax credit and how to claim it?", "tax"),
-        ("MUDRA loan eligibility and application process", "scheme"),
-        ("loan restructuring options for MSME stress", "regulatory"),
-        ("What is Section 44AD presumptive taxation?", "tax"),
-        ("How to register my business under Udyam?", "scheme"),
-    ]
-
-    for query, category in test_queries:
-        print(f"\n🔍 Query: '{query}'")
-        print(f"   Category: {category}")
-        results = engine.hybrid_search(query, category=category, n_results=2)
-        for i, r in enumerate(results):
-            print(f"\n   Result {i+1}:")
-            print(f"   Hybrid: {r['hybrid_score']} | Semantic: {r['semantic_score']} | BM25: {r['bm25_score']}")
-            print(f"   Source: {r['metadata'].get('source_file', 'N/A')}")
-            print(f"   Text: {r['text'][:180]}...")
-        print()
+    engine = HybridSearchEngine(MSMEVectorStore())
+    for question in ("What is GST input tax credit and how to claim it?",
+                     "MUDRA loan eligibility and application process",
+                     "What is Section 44AD presumptive taxation?",
+                     "Kya kirana dukaan MSME mein aati hai?"):
+        print(f"\n🔍 {question}")
+        for result in engine.hybrid_search(question, n_results=2):
+            print(f"   {result['metadata']['source_file']} "
+                  f"(by meaning: {result['meaning_rank']}, by keywords: {result['keyword_rank']})")
+            print(f"   {' '.join(result['text'].split())[:180]}...")

@@ -17,7 +17,7 @@ class MSMERAGAgent:
     def __init__(self, business_id: str = "BIZ001", vector_store: MSMEVectorStore = None,
                  search_engine: HybridSearchEngine = None, classifier: QueryClassifier = None):
         # Pass vector_store, search_engine and classifier to share them between agents.
-        # The API does this so the embedding model and BM25 index load only once.
+        # The API does this so the embedding model and keyword index load only once.
         print("Initializing MSME RAG Agent...")
         self.business_id = business_id
         self.client = get_gemini_client()
@@ -110,6 +110,7 @@ INSTRUCTIONS:
 6. If a source's date or note shows that its rules may have changed, say so in the answer
 7. If the question isn't about tax, loans, government schemes or running a business, say that you can only help with those, and stop there
 8. End with ONE specific action they should take today
+9. Answer in the language and script of the question, also when it's Hindi written in English letters
 
 ANSWER:"""
 
@@ -140,24 +141,18 @@ Grounded (YES/NO):"""
         return verdict[1] == "YES" if verdict else None
 
     def search(self, query: str) -> tuple[str, list]:
-        """Sorts the question into a category and finds the best passages. Works without a Gemini key."""
-        # Step 1: Classify
-        classification = self.classifier.classify(query)
-        category = classification["category"]
-        print(f"📋 Category: {category} ({classification['confidence']} confidence)")
+        """Finds the best passages, and labels the question. Works without a Gemini key."""
+        # Step 1: Search every document
+        chunks = self.search_engine.hybrid_search(query, n_results=5)
 
-        # Step 2: Hybrid search
-        chunks = self.search_engine.hybrid_search(
-            query=query,
-            category=category if category != "general" else None,
-            n_results=5,
-            business_id=self.business_id
-        )
+        # Step 2: Is the question about the business's own figures?
+        category = self.classifier.classify(query)
+        print(f"📋 Category: {category}")
         if category == "financial":
-            # The business's own figures come straight from the database, newest first, so that
-            # "last month" means the last month. The two best documents follow them.
+            # They come straight from the database, newest first, so that "last month" means the
+            # last month. The two best passages follow them.
             latest = [gst_return_passage(self.business_id, r) for r in reversed(self.gst_data[-3:])]
-            chunks = latest + [c for c in chunks if c["metadata"].get("data_type") != "gst_return"][:2]
+            chunks = latest + chunks[:2]
 
         print(f"🔍 Retrieved {len(chunks)} relevant chunks")
         return category, chunks
@@ -172,7 +167,7 @@ Grounded (YES/NO):"""
         print(f"Processing: {query!r}")
         print('='*55)
 
-        # Steps 1 and 2: Classify and search
+        # Steps 1 and 2: Search, and add the business's own figures if the question is about them
         on_step("Searching the documents")
         category, chunks = self.search(query)
 

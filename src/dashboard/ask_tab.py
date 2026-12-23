@@ -7,21 +7,15 @@ from html import escape
 
 import streamlit as st
 
-from src.dashboard.formatting import plain, with_rupee_signs
+from src.dashboard.formatting import ordinal, plain, with_rupee_signs
 
 EXAMPLES = [
     "How do I apply for a MUDRA loan?",
     "What is presumptive taxation under Section 44AD?",
     "Can a bank ask for collateral on a small loan?",
     "What was my revenue last month?",
+    "Bank loan ka faisla kitne din mein hota hai?",
 ]
-SEARCHED = {
-    "tax": "Searched the tax documents.",
-    "regulatory": "Searched the loan and banking documents.",
-    "scheme": "Searched the government scheme documents.",
-    "financial": "Took this business's latest GST returns from the database, then searched every document.",
-    "general": "Searched every document.",
-}
 MAX_SAVED_ANSWERS = 200
 
 
@@ -50,10 +44,9 @@ def ask(business_id: str, question: str) -> dict:
         return saved[key]
 
     with st.status("Loading the document search") as status:
-        from src.rag_engine.query_classifier import QueryClassifier
         from src.rag_engine.rag_agent import MSMERAGAgent
 
-        agent = MSMERAGAgent(business_id, classifier=QueryClassifier(), **load_search())
+        agent = MSMERAGAgent(business_id, **load_search())
         result = agent.answer(question, on_step=lambda message: status.update(label=message))
 
     result["question"] = question
@@ -87,12 +80,26 @@ CHECKS = {
 }
 
 
-def excerpt(passage: dict) -> str:
-    """The passage as one paragraph, without the part of a word that chunking can leave at its start."""
-    text = " ".join(passage["text"].split())  # Line breaks in the PDFs fall mid-sentence
-    if passage["metadata"].get("data_type") == "gst_return":
-        return with_rupee_signs(text)
-    return f"… {text.partition(' ')[2]} …"
+def is_gst_return(passage: dict) -> bool:
+    return passage["metadata"].get("data_type") == "gst_return"
+
+
+def passage_html(passage: dict) -> str:
+    """The passage's heading and paragraphs. Single line breaks come from the PDFs and fall mid-sentence."""
+    if is_gst_return(passage):
+        return f'<p class="passage">{escape(with_rupee_signs(passage["text"]))}</p>'
+    heading, _, text = passage["text"].partition("\n")
+    paragraphs = [" ".join(paragraph.split()) for paragraph in text.split("\n\n")]
+    return (f'<p class="passage-heading">{escape(heading)}</p>'
+            + "".join(f'<p class="passage">{escape(paragraph)}</p>' for paragraph in paragraphs))
+
+
+def how_it_was_found(passage: dict) -> str:
+    """For example "1st by meaning, 3rd by keywords"."""
+    if is_gst_return(passage):
+        return "Taken straight from the database"
+    places = (passage["meaning_rank"], "by meaning"), (passage["keyword_rank"], "by keywords")
+    return "Found " + ", ".join(f"{ordinal(place)} {how}" for place, how in places if place)
 
 
 def show_sources(passages: list, open_first: bool):
@@ -107,18 +114,14 @@ def show_sources(passages: list, open_first: bool):
     for number, (source, passage) in enumerate(zip(sources, passages), start=1):
         origin = ", ".join(filter(None, (source["publisher"], source["date"])))
         label = f"**{number}.** {source['title']} :gray[({origin})]"
-        if "hybrid_score" in passage:
-            match = (f"Match {passage['hybrid_score']:.2f}: meaning {passage['semantic_score']:.2f}, "
-                     f"keywords {passage['bm25_score']:.2f}")
-        else:
-            match = "Taken straight from the database"
         with st.expander(label, expanded=open_first and number == 1):
-            st.html(f'<p class="passage">{escape(excerpt(passage))}</p><p class="passage-score">{match}</p>')
+            st.html(f'{passage_html(passage)}<p class="passage-found">{how_it_was_found(passage)}</p>')
 
 
 def show_result(result: dict):
     st.subheader(plain(result["question"]), anchor=False)
-    st.caption(SEARCHED.get(result["category"], SEARCHED["general"]))
+    if result["category"] == "financial":
+        st.caption("Took this business's latest GST returns from the database, then searched every document.")
 
     if result["answer"]:
         answer, sources = st.columns([3, 2], gap="large")
@@ -142,9 +145,8 @@ def show_result(result: dict):
 def show_how_it_works():
     st.html(
         """<ol class="steps">
-            <li>Sorts your question into tax, loans or government schemes.</li>
-            <li>Searches 320 passages from RBI, CBIC, Income Tax Department, MUDRA and MSME Ministry
-                documents, by keyword and by meaning.</li>
+            <li>Searches 178 passages from RBI, CBIC, Income Tax Department, MUDRA and MSME Ministry
+                documents, by meaning and by keyword.</li>
             <li>Asks Gemini to write an answer from the best five passages and the business's last
                 six GST returns.</li>
             <li>Checks the answer against those passages and tells you whether they back it up.</li>
@@ -163,7 +165,7 @@ def render(business: dict):
 
     with st.form("ask", border=False):
         box, button = st.columns([6, 1], vertical_alignment="bottom")
-        box.text_input("Your question", key="question", max_chars=300,
+        box.text_input("Your question, in English, Hindi or Hinglish", key="question", max_chars=300,
                        placeholder="Ask about GST, income tax, loans or schemes")
         if button.form_submit_button("Ask", type="primary", width="stretch"):
             st.session_state.submitted = st.session_state.question

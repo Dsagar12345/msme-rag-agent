@@ -4,6 +4,7 @@ import json
 import os
 import sqlite3
 import sys
+import threading
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
 
 # ChromaDB refuses to start on SQLite older than 3.35, and Streamlit Community Cloud has 3.34.
@@ -15,26 +16,33 @@ if sqlite3.sqlite_version_info < (3, 35, 0):
 import chromadb
 import numpy as np
 
-from src.database.db import get_gst_returns, list_businesses
-from src.rag_engine.documents import gst_return_passage
+from src.rag_engine.documents import searchable_text
 
 # ── Embedding Model ────────────────────────────────────────────────
+MODEL_NAME = "multilingual-e5-small"
+MODEL_REPO = "Xenova/multilingual-e5-small"  # intfloat/multilingual-e5-small, converted to ONNX
+MODEL_VERSION = "761b726dd34fb83930e26aab4e9ac3899aa1fa78"  # Fixed, so an update can't change the results
+MOST_TOKENS = 512  # The model can't read more at once. That's about 2,000 characters of English.
+
+
 class EmbeddingModel:
     """
-    Converts any text into a 384-dimensional vector with all-MiniLM-L6-v2.
+    Turns text into 384 numbers, so that texts with a similar meaning get similar numbers, even if
+    one is in Hindi and the other in English.
 
-    If sentence-transformers is installed, it runs the model (and uses your GPU if you have one).
-    If not, the copy of the same model that comes with ChromaDB does. Both give the same vectors,
-    but ChromaDB's copy needs no PyTorch, so it fits on a small free server.
+    This is multilingual-e5-small in a 118 MB version that needs no PyTorch, so it fits on a small
+    free server. It is downloaded from Hugging Face the first time a vector has to be worked out.
 
     Vectors for the documents are saved in data/processed/embeddings.npz. Loading them takes a
-    moment, where working them out takes about half a minute on two CPU cores.
+    moment, where working them out takes several seconds.
     """
-    def __init__(self, model_name: str = "all-MiniLM-L6-v2",
-                 saved_file: str = "data/processed/embeddings.npz"):
-        self.model_name = model_name
+    def __init__(self, saved_file: str = "data/processed/embeddings.npz",
+                 model_folder: str = f"data/models/{MODEL_NAME}"):
         self.saved_file = saved_file
-        self._encode = None  # Set by _load_model, the first time a vector has to be worked out
+        self.model_folder = model_folder
+        self._model = None  # Set by _load_model
+        self._tokenizer = None
+        self._loading = threading.Lock()  # Two visitors at once shouldn't load it twice
         self._used = {}
         self._saved = {}
         if os.path.exists(saved_file):
@@ -42,43 +50,62 @@ class EmbeddingModel:
                 self._saved = dict(zip(saved["keys"].tolist(), saved["vectors"]))
 
     def _load_model(self):
-        print(f"Loading embedding model: {self.model_name}")
-        try:
-            from sentence_transformers import SentenceTransformer
-            model = SentenceTransformer(self.model_name)
-            self._encode = lambda texts: model.encode(texts, batch_size=32, normalize_embeddings=True)
-        except ImportError:
-            from chromadb.utils.embedding_functions import ONNXMiniLM_L6_V2
-            model = ONNXMiniLM_L6_V2(preferred_providers=["CPUExecutionProvider"])
-            self._encode = lambda texts: np.array(model(texts))
-        print("✅ Embedding model loaded")
+        with self._loading:
+            if self._model is not None:
+                return
+            import onnxruntime
+            import sentencepiece
+            from huggingface_hub import hf_hub_download
+
+            print(f"Loading embedding model: {MODEL_NAME}")
+            model, tokenizer = (
+                hf_hub_download(MODEL_REPO, name, revision=MODEL_VERSION, local_dir=self.model_folder)
+                for name in ("onnx/model_quantized.onnx", "sentencepiece.bpe.model")
+            )
+            self._tokenizer = sentencepiece.SentencePieceProcessor(model_file=tokenizer)
+            self._model = onnxruntime.InferenceSession(model, providers=["CPUExecutionProvider"])
+            print("✅ Embedding model loaded")
+
+    def _tokens(self, text: str) -> list:
+        """
+        The numbers the model knows each part of a word by. They are one higher than in the tokenizer's
+        own list, because the model puts its markers first: 0 starts a text, 2 ends it, 3 is unknown.
+        """
+        parts = [part + 1 if part else 3 for part in self._tokenizer.encode(text)]
+        return [0] + parts[:MOST_TOKENS - 2] + [2]
 
     def _work_out(self, texts: list) -> np.ndarray:
-        if self._encode is None:
-            self._load_model()
-        return self._encode(texts)
+        """One vector of length 1 per text: the average of what the model says about each token"""
+        self._load_model()
+        vectors = []
+        for text in texts:
+            tokens = np.array([self._tokens(text)], dtype=np.int64)
+            inputs = {"input_ids": tokens, "attention_mask": np.ones_like(tokens),
+                      "token_type_ids": np.zeros_like(tokens)}
+            vector = self._model.run(None, inputs)[0][0].mean(axis=0)
+            vectors.append(vector / np.linalg.norm(vector))
+        return np.array(vectors, dtype=np.float32)
 
     @staticmethod
     def _key(text: str) -> str:
-        """Saved vectors are looked up by their text, so editing a document can't leave an old one behind."""
-        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+        """Saved vectors are looked up by model and text, so changing either can't leave an old one behind."""
+        return hashlib.sha256(f"{MODEL_REPO} {MODEL_VERSION}\n{text}".encode("utf-8")).hexdigest()
 
-    def embed(self, texts: list) -> list:
-        """Convert list of texts to list of vectors, reusing saved ones"""
+    # The model was trained with "passage: " in front of documents and "query: " in front of questions
+    def embed_passages(self, texts: list) -> list:
+        """Vectors for passages from the documents, reusing saved ones"""
         keys = [self._key(text) for text in texts]
-        new = [(key, text) for key, text in zip(keys, texts) if key not in self._saved]
+        new = {key: text for key, text in zip(keys, texts) if key not in self._saved}
         if new:
-            for (key, _), vector in zip(new, self._work_out([text for _, text in new])):
-                self._saved[key] = vector
+            self._saved.update(zip(new, self._work_out([f"passage: {text}" for text in new.values()])))
         self._used.update({key: self._saved[key] for key in keys})
         return [self._saved[key].tolist() for key in keys]
 
-    def embed_single(self, text: str) -> list:
-        """Convert single text to vector (used for query embedding)"""
-        return self._work_out([text])[0].tolist()
+    def embed_question(self, text: str) -> list:
+        return self._work_out([f"query: {text}"])[0].tolist()
 
     def save(self):
-        """Save every vector used in this run, for next time"""
+        """Saves every passage's vector used in this run, for next time"""
         np.savez_compressed(self.saved_file, keys=np.array(list(self._used)),
                             vectors=np.array(list(self._used.values()), dtype=np.float32))
 
@@ -86,224 +113,68 @@ class EmbeddingModel:
 # ── Vector Store ───────────────────────────────────────────────────
 class MSMEVectorStore:
     """
-    ChromaDB vector store with 4 separate collections:
-    1. regulatory_docs  — RBI/SEBI/Government regulations
-    2. tax_docs         — GST/Income Tax documents
-    3. scheme_docs      — Government schemes like MUDRA, Udyam
-    4. financial_data   — Business-specific financial data
+    The passages from the documents in ChromaDB, searched by meaning.
 
-    Separating collections means queries go to the RIGHT place.
-    A tax question won't search through loan regulations.
+    A business's own figures are not in here. The agent reads those from the SQL database, so one
+    business's question can never bring up another one's figures.
     """
 
     def __init__(self, persist_dir: str = "./data/chromadb"):
         os.makedirs(persist_dir, exist_ok=True)
-
-        self.client = chromadb.PersistentClient(
-            path=persist_dir
-        )
-
+        self.client = chromadb.PersistentClient(path=persist_dir)
         self.embedding_model = EmbeddingModel()
-
-        # Create or load collections
-        self.collections = {
-            "regulatory": self.client.get_or_create_collection(
-                name="regulatory_docs",
-                metadata={"description": "RBI, SEBI, Government regulations for MSMEs"},
-                configuration={"hnsw": {"space": "cosine"}}
-            ),
-            "tax": self.client.get_or_create_collection(
-                name="tax_docs",
-                metadata={"description": "GST and Income Tax documents"},
-                configuration={"hnsw": {"space": "cosine"}}
-            ),
-            "scheme": self.client.get_or_create_collection(
-                name="scheme_docs",
-                metadata={"description": "Government schemes like MUDRA, Udyam"},
-                configuration={"hnsw": {"space": "cosine"}}
-            ),
-            "financial": self.client.get_or_create_collection(
-                name="financial_data",
-                metadata={"description": "Business-specific GST and bank data"},
-                configuration={"hnsw": {"space": "cosine"}}
-            )
-        }
-
-        print(f"✅ Vector store initialized with {len(self.collections)} collections")
-
-    def _get_collection(self, category: str):
-        """Route to correct collection based on document category"""
-        routing = {
-            "regulatory": "regulatory",
-            "tax": "tax",
-            "scheme": "scheme",
-            "compliance": "scheme",
-            "financial": "financial",
-            "general": "regulatory"
-        }
-        return self.collections.get(routing.get(category, "regulatory"))
+        # Vectors from two models can't be compared, so each model has a collection of its own
+        self.passages = self.client.get_or_create_collection(
+            name=f"passages-{MODEL_NAME}",
+            configuration={"hnsw": {"space": "cosine"}},
+            embedding_function=None,  # This class works out the vectors itself
+        )
+        print(f"✅ Vector store ready with {self.passages.count()} passages")
 
     def ingest_knowledge_base(self, chunks_file: str = "data/processed/knowledge_base_chunks.json"):
-        """
-        Ingests every document chunk into ChromaDB.
-        Embeds each chunk and stores with metadata. Chunks already there are updated.
-        """
-        print("\n" + "="*50)
-        print("Ingesting Knowledge Base into Vector Store")
-        print("="*50)
-
+        """Stores every passage, and removes any that are no longer in the documents."""
         with open(chunks_file, "r", encoding="utf-8") as f:
-            chunks = json.load(f)
+            passages = json.load(f)
 
-        print(f"Total chunks to ingest: {len(chunks)}")
-
-        # Group chunks by category for efficient batch processing
-        category_groups = {}
-        for chunk in chunks:
-            category = chunk["metadata"]["category"]
-            if category not in category_groups:
-                category_groups[category] = []
-            category_groups[category].append(chunk)
-
-        total_ingested = 0
-
-        for category, category_chunks in category_groups.items():
-            print(f"\n📥 Ingesting {len(category_chunks)} chunks — category: {category}")
-
-            collection = self._get_collection(category)
-
-            # Process in batches of 50 (safe for 8GB RAM)
-            batch_size = 50
-            for i in range(0, len(category_chunks), batch_size):
-                batch = category_chunks[i:i + batch_size]
-
-                texts = [c["text"] for c in batch]
-                ids = [c["chunk_id"] for c in batch]
-
-                # Build metadata for each chunk
-                metadatas = []
-                for c in batch:
-                    metadatas.append({
-                        "source_file": c["metadata"]["source_file"],
-                        "category": c["metadata"]["category"],
-                        "authority": c["metadata"]["authority"],
-                        "chunk_index": str(c["chunk_index"]),
-                        "topics": ", ".join(c["metadata"]["topics"][:3]),
-                        "relevance_keywords": ", ".join(c["metadata"]["relevance_keywords"])
-                    })
-
-                collection.upsert(
-                    documents=texts,
-                    embeddings=self.embedding_model.embed(texts),
-                    metadatas=metadatas,
-                    ids=ids
-                )
-
-                total_ingested += len(batch)
-                print(f"   ✅ Batch {i//batch_size + 1}: {len(batch)} chunks ingested")
-
-        print(f"\n✅ Total ingested: {total_ingested} chunks")
-        return total_ingested
-
-    def ingest_financial_data(self, business_id: str, gst_data: list, bank_data: list):
-        """
-        Ingests business-specific financial data as searchable text.
-        Each business gets its own searchable financial summary.
-        """
-        collection = self.collections["financial"]
-        documents = []
-        ids = []
-        metadatas = []
-
-        # Convert GST records to searchable text summaries
-        for record in gst_data:
-            passage = gst_return_passage(business_id, record)
-            documents.append(passage["text"])
-            ids.append(f"{business_id}_gst_{record.get('return_period', '').replace('-', '_')}")
-            metadatas.append(passage["metadata"])
-
-        if documents:
-            collection.upsert(
-                documents=documents,
-                embeddings=self.embedding_model.embed(documents),
-                metadatas=metadatas,
-                ids=ids
-            )
-            print(f"✅ Ingested {len(documents)} GST records for {business_id}")
-
-    def semantic_search(self, query: str, category: str = None,
-                        n_results: int = 5, business_id: str = None) -> list:
-        """
-        Searches for relevant chunks using semantic similarity.
-        If category specified, searches only that collection.
-        Otherwise searches all collections.
-        """
-        query_embedding = self.embedding_model.embed_single(query)
-        results = []
-
-        collections_to_search = (
-            [self._get_collection(category)] if category
-            else list(self.collections.values())
+        ids = [passage["chunk_id"] for passage in passages]
+        old = set(self.passages.get(include=[])["ids"]) - set(ids)
+        if old:
+            self.passages.delete(ids=list(old))
+        self.passages.upsert(
+            ids=ids,
+            documents=[passage["text"] for passage in passages],
+            metadatas=[passage["metadata"] for passage in passages],
+            embeddings=self.embedding_model.embed_passages([searchable_text(p) for p in passages]),
         )
+        print(f"✅ Stored {len(ids)} passages")
+        return len(ids)
 
-        for collection in collections_to_search:
-            if collection.count() == 0:
-                continue
-
-            # Financial records are private: only ever search the asking business's own.
-            where = None
-            if collection.name == "financial_data":
-                if business_id is None:
-                    continue
-                where = {"business_id": business_id}
-
-            try:
-                result = collection.query(
-                    query_embeddings=[query_embedding],
-                    n_results=min(n_results, collection.count()),
-                    where=where,
-                    include=["documents", "metadatas", "distances"]
-                )
-
-                for i, doc in enumerate(result["documents"][0]):
-                    results.append({
-                        "text": doc,
-                        "metadata": result["metadatas"][0][i],
-                        "score": 1 - result["distances"][0][i],  # Convert distance to similarity
-                        "collection": collection.name
-                    })
-            except Exception as e:
-                # Keyword search still runs, so carry on, but don't hide the problem
-                print(f"Warning: Could not search {collection.name}: {e}")
-
-        # Sort by similarity score (highest first)
-        results.sort(key=lambda x: x["score"], reverse=True)
-        return results[:n_results]
-
-    def get_stats(self):
-        """Shows how many chunks are in each collection"""
-        print("\n📊 Vector Store Statistics:")
-        print("-"*35)
-        total = 0
-        for name, collection in self.collections.items():
-            count = collection.count()
-            total += count
-            print(f"   {name:15} : {count:4} chunks")
-        print(f"   {'TOTAL':15} : {total:4} chunks")
-        print("-"*35)
+    def semantic_search(self, query: str, n_results: int = 5) -> list:
+        """The passages closest in meaning to the question, best first."""
+        if self.passages.count() == 0:
+            print("Warning: The vector database is empty. Run: python src/rag_engine/vector_store.py")
+            return []
+        try:
+            found = self.passages.query(
+                query_embeddings=[self.embedding_model.embed_question(query)],
+                n_results=min(n_results, self.passages.count()),
+                include=["documents", "metadatas"],
+            )
+        except Exception as e:
+            # Keyword search still runs, so carry on, but don't hide the problem
+            print(f"Warning: Could not search by meaning: {type(e).__name__}: {e}")
+            return []
+        return [
+            {"chunk_id": chunk_id, "text": text, "metadata": metadata}
+            for chunk_id, text, metadata in zip(found["ids"][0], found["documents"][0], found["metadatas"][0])
+        ]
 
 
 # ── Main Runner ────────────────────────────────────────────────────
 def build_vector_store() -> MSMEVectorStore:
-    """Loads the documents and every business's GST returns into the vector database"""
+    """Loads the documents into the vector database"""
     store = MSMEVectorStore()
     store.ingest_knowledge_base()
-
-    print("\n📥 Ingesting business financial data...")
-    for business in list_businesses():
-        business_id = business["business_id"]
-        store.ingest_financial_data(business_id, get_gst_returns(business_id), [])
-
     return store
 
 
@@ -311,24 +182,10 @@ if __name__ == "__main__":
     store = build_vector_store()
     store.embedding_model.save()
 
-    # Show stats
-    store.get_stats()
-
-    # Test semantic search
-    print("\n🔍 Testing Semantic Search...")
-    print("="*50)
-
-    test_queries = [
-        ("What is the GST rate and how do I file returns?", "tax"),
-        ("How can I get a MUDRA loan for my business?", "scheme"),
-        ("What relief options do I have if I cannot repay my loan?", "regulatory"),
-    ]
-
-    for query, category in test_queries:
-        print(f"\nQuery: '{query}'")
-        results = store.semantic_search(query, category=category, n_results=2)
-        for i, r in enumerate(results):
-            print(f"  Result {i+1} (score: {r['score']:.3f}):")
-            print(f"  Source: {r['metadata'].get('source_file', 'N/A')}")
-            print(f"  Text: {r['text'][:150]}...")
-        print()
+    print("\n🔍 Testing search by meaning...")
+    for question in ("How can I get a MUDRA loan for my business?",
+                     "What relief is there if I cannot repay my loan?",
+                     "GSTR-3B देर से भरने पर कितनी लेट फीस लगती है?"):
+        print(f"\nQuestion: {question}")
+        for passage in store.semantic_search(question, n_results=2):
+            print(f"  {passage['metadata']['source_file']}: {' '.join(passage['text'].split())[:130]}...")

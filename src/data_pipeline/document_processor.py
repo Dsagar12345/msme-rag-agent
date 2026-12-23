@@ -1,11 +1,24 @@
 # src/data_pipeline/document_processor.py
-import pdfplumber
-import os
+"""Splits the source documents into passages for the search.
+
+The documents are Markdown files in data/documents, with a "## " line above each section. To add
+one, first give it a title, publisher and date in src/rag_engine/documents.py. Then put the file
+there, or put its PDF in data/knowledge_base to have a first version made from it. After that, run
+this from the project folder, followed by vector_store.py:
+
+    python src/data_pipeline/document_processor.py
+    python src/rag_engine/vector_store.py
+"""
 import json
+import os
 import re
+import sys
 from collections import Counter
-from datetime import datetime
 from itertools import groupby
+from pathlib import Path
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
+from src.rag_engine.documents import DOCUMENTS
 
 # ── Text Cleanup ───────────────────────────────────────────────────
 ROMAN_NUMERAL = re.compile(r"\W*x{0,3}(ix|iv|v?i{0,3})\W*", re.IGNORECASE)
@@ -60,209 +73,110 @@ def clean_text(text: str) -> str:
 
     return re.sub(r"\ufffd?`\s?(?=\d)", "₹", "".join(parts))
 
-# ── PDF Reader ─────────────────────────────────────────────────────
-def extract_text_from_pdf(pdf_path: str) -> str:
-    """Extracts all text from a PDF file"""
-    text = ""
-    try:
-        with pdfplumber.open(pdf_path) as pdf:
-            for page in pdf.pages:
-                page_text = page.extract_text()
-                if page_text:
-                    text += page_text + "\n"
-    except Exception as e:
-        print(f"   ❌ Error reading {pdf_path}: {e}")
-        return ""
-    return clean_text(text.strip())
+# ── From PDF to Markdown ───────────────────────────────────────────
+HEADING = re.compile(r"^(?:Q\.? ?\d+\.|\d{1,2}\.) +[A-Z].*|^[A-Z][A-Z ,&()–-]{5,}:?$", re.MULTILINE)
 
-# ── Financial Smart Chunker ────────────────────────────────────────
-def chunk_financial_document(text: str, doc_name: str,
-                              chunk_size: int = 500,
-                              overlap: int = 100) -> list:
+def drop_running_lines(pages: list, edge: int = 3) -> list:
     """
-    Fixed chunker - splits by character count directly
+    Takes out headers and footers: lines among the first or last three of a page that are there on at
+    least half of the pages, whatever their page number is
     """
-    chunks = []
-    chunk_index = 0
-    start = 0
-    text_length = len(text)
+    def pattern(line):
+        return re.sub(r"\d+", "#", line.strip())
 
-    while start < text_length:
-        end = start + chunk_size
+    def at_edge(position, lines):
+        return position < edge or position >= len(lines) - edge
 
-        # Don't cut in the middle of a word, unless the word is so long that there's nowhere else to
-        if end < text_length:
-            cut = end
-            while cut > start + overlap and text[cut] not in [' ', '\n', '.']:
-                cut -= 1
-            if cut > start + overlap:
-                end = cut
+    pages = [page.split("\n") for page in pages]
+    on_pages = Counter(line for lines in pages for line in {
+        pattern(line) for position, line in enumerate(lines) if at_edge(position, lines)})
+    running = {line for line, count in on_pages.items() if count >= max(3, len(pages) / 2)}
+    return ["\n".join(line for position, line in enumerate(lines)
+                      if not (at_edge(position, lines) and pattern(line) in running)) for lines in pages]
 
-        chunk_text = text[start:end].strip()
+def pdf_to_markdown(pdf_path: str, title: str) -> str:
+    """The text of a PDF, with "## " in front of the lines that look like headings"""
+    import pdfplumber
 
-        if chunk_text:
-            chunks.append({
-                "chunk_id": f"{doc_name}_chunk_{chunk_index}",
-                "source": doc_name,
-                "text": chunk_text,
-                "chunk_index": chunk_index,
-                "char_count": len(chunk_text)
-            })
-            chunk_index += 1
+    with pdfplumber.open(pdf_path) as pdf:
+        pages = [page.extract_text() or "" for page in pdf.pages]
+    text = clean_text("\n".join(drop_running_lines(pages)))
+    return f"# {title}\n\n" + HEADING.sub(lambda line: f"\n## {line[0]}", text).strip() + "\n"
 
-        # Move forward with overlap
-        start = end - overlap
+def import_new_pdfs(pdf_folder: str = "data/knowledge_base", documents_folder: str = "data/documents"):
+    """Makes a Markdown file from each PDF that doesn't have one yet. Existing files are left alone."""
+    for pdf in sorted(Path(pdf_folder).glob("*.pdf")):
+        document = Path(documents_folder) / f"{pdf.stem}.md"
+        if document.exists():
+            continue
+        if pdf.name not in DOCUMENTS:
+            print(f"⚠️  Skipped {pdf.name}: add its title, publisher and date to src/rag_engine/documents.py first")
+            continue
+        document.write_text(pdf_to_markdown(pdf, DOCUMENTS[pdf.name]["title"]), encoding="utf-8")
+        print(f"📄 Made {document}. Check its headings, the lines that start with ##, and run this again")
 
-    return chunks
+# ── Splitting ──────────────────────────────────────────────────────
+LONGEST = 900  # Characters in a passage. The embedding model can read about twice as many.
+SENTENCE_END = re.compile(r"(?<=\w{4}[.;?])\s+|(?<=\)[.;])\s+")
 
-# ── Document Tagger ────────────────────────────────────────────────
-def tag_document(doc_name: str) -> dict:
+def cut_long_paragraph(text: str, room: int):
+    """Cuts after a sentence if there is one, or else at the end of a line or word"""
+    while len(text) > room:
+        sentence_ends = [match.start() for match in SENTENCE_END.finditer(text, 0, room)]
+        cut = max(sentence_ends, default=0) or max(text.rfind("\n", 0, room), text.rfind(" ", 0, room))
+        if cut <= 0:  # One very long word
+            cut = room
+        yield text[:cut].strip()
+        text = text[cut:].strip()
+    yield text
+
+def split_into_passages(document: str, longest: int = LONGEST) -> list:
     """
-    Tags each document with metadata so RAG knows
-    WHAT TYPE of question to route to it
+    Splits a document at its headings, so that each passage is about one thing.
+
+    A section that is too long is cut between paragraphs, or between sentences if a single paragraph
+    is too long. Every part starts with the section's heading, so that it makes sense by itself.
     """
-    tags_map = {
-        "rbi_msme_resolution": {
-            "category": "regulatory",
-            "topics": ["loan restructuring", "MSME relief", "covid relief", 
-                      "NPA", "stressed assets", "resolution framework"],
-            "authority": "RBI",
-            "relevance": ["loan", "repayment", "restructure", "stress", "relief"]
-        },
-        "gst_concept_guide": {
-            "category": "tax",
-            "topics": ["GST", "goods and services tax", "CGST", "SGST", 
-                      "IGST", "input tax credit", "ITC", "returns", "filing"],
-            "authority": "CBIC",
-            "relevance": ["gst", "tax", "filing", "return", "itc", "invoice"]
-        },
-        "rbi_priority_lending": {
-            "category": "regulatory",
-            "topics": ["priority sector", "lending", "MSME loans", 
-                      "bank loans", "credit", "working capital"],
-            "authority": "RBI",
-            "relevance": ["loan", "credit", "bank", "priority", "lending"]
-        },
-        "mudra_scheme_guide": {
-            "category": "scheme",
-            "topics": ["MUDRA loan", "Shishu", "Kishore", "Tarun", 
-                      "microfinance", "startup loan", "small loan"],
-            "authority": "MUDRA",
-            "relevance": ["mudra", "loan", "microfinance", "startup", "shishu"]
-        },
-        "income_tax_small_business": {
-            "category": "tax",
-            "topics": ["income tax", "ITR", "advance tax", "TDS", 
-                      "Section 44AD", "presumptive taxation", "deductions"],
-            "authority": "Income Tax Department",
-            "relevance": ["income tax", "itr", "advance tax", "tds", "deduction"]
-        },
-        "udyam_registration_guide": {
-            "category": "compliance",
-            "topics": ["Udyam registration", "MSME registration", 
-                      "Udyog Aadhaar", "registration process", "certificate"],
-            "authority": "Ministry of MSME",
-            "relevance": ["udyam", "registration", "certificate", "msme registration"]
-        }
-    }
-    
-    # Match doc name to tags
-    for key, tags in tags_map.items():
-        if key in doc_name.lower():
-            return tags
-    
-    # Default tags if no match
-    return {
-        "category": "general",
-        "topics": ["MSME", "finance", "business"],
-        "authority": "Unknown",
-        "relevance": ["msme", "finance"]
-    }
+    passages = []
+    for section in re.split(r"^## ", document, flags=re.MULTILINE)[1:]:  # [0] is the title
+        heading, _, body = section.partition("\n")
+        room = longest - len(heading)
+
+        parts = [""]
+        for paragraph in re.split(r"\n\s*\n", body.strip()):
+            for piece in cut_long_paragraph(paragraph.strip(), room):
+                if parts[-1] and len(parts[-1]) + len(piece) > room:
+                    parts.append("")
+                parts[-1] = f"{parts[-1]}\n\n{piece}".strip()
+        if len(parts) > 1 and len(parts[-1]) < room / 4:  # Too little to stand by itself
+            parts[-2:] = [f"{parts[-2]}\n\n{parts[-1]}"]
+
+        passages += [f"{heading.strip()}{' (continued)' if i else ''}\n{part}" for i, part in enumerate(parts)]
+    return passages
 
 # ── Main Processor ─────────────────────────────────────────────────
-def process_all_documents(knowledge_base_path: str = "data/knowledge_base",
-                           output_path: str = "data/processed") -> list:
-    """
-    Processes all PDFs in knowledge_base folder:
-    1. Extracts text
-    2. Chunks it smartly
-    3. Tags with metadata
-    4. Saves as JSON for RAG ingestion
-    """
-    print("="*50)
-    print("Processing Knowledge Base Documents")
-    print("="*50)
-    
-    all_chunks = []
-    pdf_files = [f for f in os.listdir(knowledge_base_path) 
-                 if f.endswith('.pdf')]
-    
-    if not pdf_files:
-        print("❌ No PDF files found in knowledge_base folder!")
-        return []
-    
-    for pdf_file in pdf_files:
-        pdf_path = os.path.join(knowledge_base_path, pdf_file)
-        doc_name = pdf_file.replace('.pdf', '')
-        
-        print(f"\n📄 Processing: {pdf_file}")
-        
-        # Step 1: Extract text
-        text = extract_text_from_pdf(pdf_path)
-        if not text:
-            print(f"   ⚠️  No text extracted — skipping")
-            continue
-        print(f"   ✅ Extracted {len(text):,} characters")
-        
-        # Step 2: Chunk the text
-        chunks = chunk_financial_document(text, doc_name)
-        print(f"   ✅ Created {len(chunks)} chunks")
-        
-        # Step 3: Tag with metadata
-        tags = tag_document(doc_name)
-        
-        # Step 4: Add metadata to each chunk
-        for chunk in chunks:
-            chunk.update({
-                "metadata": {
-                    "source_file": pdf_file,
-                    "doc_name": doc_name,
-                    "category": tags["category"],
-                    "topics": tags["topics"],
-                    "authority": tags["authority"],
-                    "relevance_keywords": tags["relevance"],
-                    "processed_at": datetime.now().isoformat()
-                }
-            })
-        
-        all_chunks.extend(chunks)
-        print(f"   ✅ Tagged as: {tags['category']} | {tags['authority']}")
-    
-    # Save all chunks to JSON
-    output_file = os.path.join(output_path, "knowledge_base_chunks.json")
+def build_passages(documents_folder: str = "data/documents") -> list:
+    """Every passage of every document, with an ID and the name of its source"""
+    passages = []
+    for file_name in sorted(DOCUMENTS):
+        name = Path(file_name).stem
+        document = (Path(documents_folder) / f"{name}.md").read_text(encoding="utf-8")
+        for number, text in enumerate(split_into_passages(document), start=1):
+            passages.append({"chunk_id": f"{name}_{number}", "text": text, "metadata": {"source_file": file_name}})
+    return passages
+
+def process_all_documents(output_file: str = "data/processed/knowledge_base_chunks.json") -> list:
+    """Imports any new PDFs, then splits every document and saves the passages for the search"""
+    import_new_pdfs()
+    passages = build_passages()
     with open(output_file, "w", encoding="utf-8") as f:
-        json.dump(all_chunks, f, indent=2, ensure_ascii=False)
-    
-    print("\n" + "="*50)
-    print(f"✅ Processing Complete!")
-    print(f"   Documents processed: {len(pdf_files)}")
-    print(f"   Total chunks created: {len(all_chunks)}")
-    print(f"   Saved to: {output_file}")
-    print("="*50)
-    
-    return all_chunks
+        json.dump(passages, f, indent=2, ensure_ascii=False)
+
+    per_document = Counter(passage["metadata"]["source_file"] for passage in passages)
+    for file_name, count in sorted(per_document.items()):
+        print(f"   {file_name:33} {count:3} passages")
+    print(f"✅ {len(passages)} passages from {len(per_document)} documents, saved to {output_file}")
+    return passages
 
 if __name__ == "__main__":
-    chunks = process_all_documents()
-    
-    # Show a sample chunk so you can see what the RAG will work with
-    if chunks:
-        print("\n📋 Sample Chunk (what RAG will retrieve):")
-        print("-"*40)
-        sample = chunks[10] if len(chunks) > 10 else chunks[0]
-        print(f"ID: {sample['chunk_id']}")
-        print(f"Source: {sample['metadata']['source_file']}")
-        print(f"Category: {sample['metadata']['category']}")
-        print(f"Authority: {sample['metadata']['authority']}")
-        print(f"Text preview: {sample['text'][:200]}...")
-        print("-"*40)
+    process_all_documents()

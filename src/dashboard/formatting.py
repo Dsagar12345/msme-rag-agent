@@ -34,6 +34,12 @@ def with_rupee_signs(text: str) -> str:
     return re.sub(r"Rs (\d+(?:,\d+)*)", lambda match: rupees(int(match.group(1).replace(",", ""))), text)
 
 
+def ordinal(number: int) -> str:
+    """1st, 2nd, 3rd, 4th, 11th, 21st"""
+    ending = "th" if number % 100 in (11, 12, 13) else {1: "st", 2: "nd", 3: "rd"}.get(number % 10, "th")
+    return f"{number}{ending}"
+
+
 def month_label(value) -> str:
     return pd.to_datetime(value).strftime("%b %Y")
 
