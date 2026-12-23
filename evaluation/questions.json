@@ -1,0 +1,450 @@
+[
+  {
+    "question": "What is the turnover limit for GST registration?",
+    "hinglish": "GST registration ke liye turnover limit kitni hai?",
+    "hindi": "जीएसटी रजिस्ट्रेशन के लिए टर्नओवर की सीमा कितनी है?",
+    "answer": {"gst_concept_guide.pdf": ["threshold exemption limit would be Rs. 20 lakh", "turnover of Rs. 20 lakh"]}
+  },
+  {
+    "question": "Who can opt for the GST composition scheme?",
+    "answer": {"gst_concept_guide.pdf": ["Composition scheme shall not be available", "composition scheme (i.e. to pay tax at a flat rate"]}
+  },
+  {
+    "question": "What is the late fee for filing GSTR-3B late?",
+    "hinglish": "GSTR-3B late file karne par kitni late fee lagti hai?",
+    "hindi": "GSTR-3B देर से भरने पर कितनी लेट फीस लगती है?",
+    "answer": {"gst_concept_guide.pdf": ["Rs. 50/- per day"]}
+  },
+  {
+    "question": "Can I use my CGST credit to pay SGST?",
+    "answer": {"gst_concept_guide.pdf": ["ITC of CGST cannot be used", "cannot be cross utilized"]}
+  },
+  {
+    "question": "How long do I have to claim a GST refund?",
+    "hinglish": "GST refund kitne time ke andar claim karna hota hai?",
+    "hindi": "जीएसटी रिफंड कितने समय के अंदर क्लेम करना होता है?",
+    "answer": {"gst_concept_guide.pdf": ["within two years from the relevant date"]}
+  },
+  {
+    "question": "What are the GST rates?",
+    "answer": {"gst_concept_guide.pdf": ["four tax rates namely"]}
+  },
+  {
+    "question": "How often do I have to file GSTR-1?",
+    "answer": {"gst_concept_guide.pdf": ["GSTR-1 on quarterly basis", "GSTR-1 on a monthly basis"]}
+  },
+  {
+    "question": "Do I have to charge GST on exports?",
+    "hinglish": "Kya export par GST lagta hai?",
+    "hindi": "क्या निर्यात पर जीएसटी लगता है?",
+    "answer": {"gst_concept_guide.pdf": ["zero-rated"]}
+  },
+  {
+    "question": "Do I need an e-way bill to send goods to another state?",
+    "answer": {"gst_concept_guide.pdf": ["e-way bill system shall be introduced"]}
+  },
+  {
+    "question": "How many years back can the GST department raise a demand?",
+    "answer": {"gst_concept_guide.pdf": ["Limitation period for raising demand"]}
+  },
+  {
+    "question": "Is GST charged on petrol and diesel?",
+    "hinglish": "Kya petrol aur diesel par GST lagta hai?",
+    "hindi": "क्या पेट्रोल और डीज़ल पर जीएसटी लगता है?",
+    "answer": {"gst_concept_guide.pdf": ["petroleum products (Crude, Petrol", "petroleum products namely crude"]}
+  },
+  {
+    "question": "Does Amazon deduct tax when I sell on their website?",
+    "answer": {"gst_concept_guide.pdf": ["electronic commerce operators to collect"]}
+  },
+  {
+    "question": "Which taxes did GST replace?",
+    "answer": {"gst_concept_guide.pdf": ["GST would replace the following taxes", "State taxes that would be subsumed"]}
+  },
+  {
+    "question": "Is there a cess on pan masala?",
+    "answer": {"gst_concept_guide.pdf": ["A cess over the peak rate"]}
+  },
+  {
+    "question": "What is the GST rate on gold?",
+    "answer": {"gst_concept_guide.pdf": ["fixed at 3%"]}
+  },
+  {
+    "question": "Do I pay GST on advance payments from customers?",
+    "answer": {"gst_concept_guide.pdf": ["tax on advance received"]}
+  },
+  {
+    "question": "How can I pay my GST online?",
+    "answer": {"gst_concept_guide.pdf": ["internet banking"]}
+  },
+  {
+    "question": "What is reverse charge?",
+    "answer": {"gst_concept_guide.pdf": ["reverse charge"]}
+  },
+  {
+    "question": "Where can I appeal against a GST order?",
+    "answer": {"gst_concept_guide.pdf": ["Appellate Tribunal"]}
+  },
+  {
+    "question": "What is GSTN?",
+    "answer": {"gst_concept_guide.pdf": ["Goods and Services Tax Network (GSTN)", "GSTN would provide three"]}
+  },
+  {
+    "question": "Do I need to register for GST if I sell services through an online platform?",
+    "answer": {"gst_concept_guide.pdf": ["supplies through e-commerce platforms"]}
+  },
+  {
+    "question": "What is the anti-profiteering rule?",
+    "answer": {"gst_concept_guide.pdf": ["anti-profiteering clause has been provided"]}
+  },
+  {
+    "question": "What is the difference between CGST, SGST and IGST?",
+    "answer": {"gst_concept_guide.pdf": ["It would be a dual GST with the Centre and the States", "An Integrated GST (integrated tax- IGST) would be levied"]}
+  },
+  {
+    "question": "Do I pay IGST on imported goods?",
+    "hinglish": "Import kiye hue saamaan par IGST lagta hai kya?",
+    "hindi": "क्या आयात किए गए सामान पर IGST लगता है?",
+    "answer": {"gst_concept_guide.pdf": ["Import of goods would be treated as inter-State supplies"]}
+  },
+  {
+    "question": "Is alcohol covered by GST?",
+    "hinglish": "Kya sharaab par GST lagta hai?",
+    "hindi": "क्या शराब पर जीएसटी लगता है?",
+    "answer": {"gst_concept_guide.pdf": ["except Alcohol for human consumption", "except for Alcohol for human consumption"]}
+  },
+  {
+    "question": "What is an advance ruling?",
+    "answer": {"gst_concept_guide.pdf": ["Advance Ruling Authority would be constituted"]}
+  },
+  {
+    "question": "What can the tax department do if I don't pay my GST dues?",
+    "answer": {"gst_concept_guide.pdf": ["Arrears of tax to be recovered using various modes"]}
+  },
+  {
+    "question": "Can I get input tax credit on goods bought for my business?",
+    "answer": {"gst_concept_guide.pdf": ["used or intended to be used in the course"]}
+  },
+  {
+    "question": "Who can file ITR-4?",
+    "hinglish": "ITR-4 kaun bhar sakta hai?",
+    "hindi": "ITR-4 कौन भर सकता है?",
+    "answer": {"income_tax_small_business.pdf": ["ITR-4 (SUGAM) – Applicable", "ITR-4 cannot be used"]}
+  },
+  {
+    "question": "What is presumptive taxation under Section 44AD?",
+    "answer": {"income_tax_small_business.pdf": ["presumptive basis"]}
+  },
+  {
+    "question": "How do I opt for the old tax regime?",
+    "answer": {"income_tax_small_business.pdf": ["10-IEA"]}
+  },
+  {
+    "question": "What is the maximum deduction under Section 80C?",
+    "answer": {"income_tax_small_business.pdf": ["Combined deduction limit"]}
+  },
+  {
+    "question": "How much can I deduct for health insurance?",
+    "hinglish": "Health insurance par kitni tax chhoot milti hai?",
+    "hindi": "हेल्थ इंश्योरेंस पर कितनी टैक्स छूट मिलती है?",
+    "answer": {"income_tax_small_business.pdf": ["Dependent Children ₹ 25,000", "For Parents ₹ 25,000"]}
+  },
+  {
+    "question": "Is there a tax rebate if my income is under 7 lakh?",
+    "answer": {"income_tax_small_business.pdf": ["Rebate u/s 87A", "Rebate under Section 87A"]}
+  },
+  {
+    "question": "When do I need a tax audit report?",
+    "answer": {"income_tax_small_business.pdf": ["audited by an", "u/s 44AB", "Form 3CB"]}
+  },
+  {
+    "question": "Can I claim a tax deduction for hiring new employees?",
+    "answer": {"income_tax_small_business.pdf": ["additional employee"]}
+  },
+  {
+    "question": "What is Form 26AS?",
+    "answer": {"income_tax_small_business.pdf": ["26 AS", "26AS"]}
+  },
+  {
+    "question": "Who needs to file ITR-3?",
+    "answer": {"income_tax_small_business.pdf": ["ITR-3 - Applicable"]}
+  },
+  {
+    "question": "Can I deduct home loan interest?",
+    "answer": {"income_tax_small_business.pdf": ["24(b)", "housing loan"]}
+  },
+  {
+    "question": "What is Form 16A?",
+    "answer": {"income_tax_small_business.pdf": ["Form 16A"]}
+  },
+  {
+    "question": "Is there a tax deduction on education loan interest?",
+    "answer": {"income_tax_small_business.pdf": ["loan for higher education", "u/s 80E can"]}
+  },
+  {
+    "question": "How much cess is added to income tax?",
+    "answer": {"income_tax_small_business.pdf": ["Education cess @ 4%"]}
+  },
+  {
+    "question": "Can I deduct donations from my taxable income?",
+    "answer": {"income_tax_small_business.pdf": ["Donations made to prescribed", "Donations made for Scientific"]}
+  },
+  {
+    "question": "What is the deduction for savings account interest?",
+    "answer": {"income_tax_small_business.pdf": ["interest received on saving bank accounts"]}
+  },
+  {
+    "question": "I am self-employed and pay rent. Can I claim a deduction?",
+    "hinglish": "Self-employed hoon aur kiraya deta hoon, kya tax chhoot milegi?",
+    "hindi": "मैं सेल्फ-एम्प्लॉयड हूं और किराया देता हूं, क्या टैक्स छूट मिलेगी?",
+    "answer": {"income_tax_small_business.pdf": ["for whom HRA is not part of Salary"]}
+  },
+  {
+    "question": "Is there a tax deduction for buying an electric vehicle on loan?",
+    "hinglish": "Electric gaadi ke loan par tax chhoot milti hai kya?",
+    "hindi": "क्या इलेक्ट्रिक गाड़ी के लोन पर टैक्स छूट मिलती है?",
+    "answer": {"income_tax_small_business.pdf": ["purchase of Electric Vehicle"]}
+  },
+  {
+    "question": "What is the deduction for a dependent with a disability?",
+    "answer": {"income_tax_small_business.pdf": ["Section 80DD "]}
+  },
+  {
+    "question": "Can I go back to the new tax regime after choosing the old one?",
+    "answer": {"income_tax_small_business.pdf": ["option to withdraw old tax regime"]}
+  },
+  {
+    "question": "How much can I deduct for contributions to a pension scheme?",
+    "answer": {"income_tax_small_business.pdf": ["80CCD(1B)", "Pension Scheme of Central Government"]}
+  },
+  {
+    "question": "How do I stop TDS on my bank interest?",
+    "answer": {"income_tax_small_business.pdf": ["Form 15G", "Form 15H"]}
+  },
+  {
+    "question": "What is the maximum MUDRA loan amount?",
+    "hinglish": "MUDRA loan maximum kitna mil sakta hai?",
+    "hindi": "मुद्रा लोन ज़्यादा से ज़्यादा कितना मिल सकता है?",
+    "answer": {"mudra_scheme_guide.pdf": ["₹20 lakh"]}
+  },
+  {
+    "question": "Am I eligible for a MUDRA loan?",
+    "hinglish": "MUDRA loan kaun le sakta hai?",
+    "hindi": "मुद्रा लोन कौन ले सकता है?",
+    "answer": {"mudra_scheme_guide.pdf": ["Eligible borrowers", "should not be defaulter"]}
+  },
+  {
+    "question": "Do I need to give security for a MUDRA loan?",
+    "hinglish": "Kya MUDRA loan ke liye guarantee deni padti hai?",
+    "hindi": "क्या मुद्रा लोन के लिए गारंटी देनी पड़ती है?",
+    "answer": {"mudra_scheme_guide.pdf": ["9. Security", "not to accept collateral"]}
+  },
+  {
+    "question": "What is the difference between Shishu, Kishore and Tarun?",
+    "answer": {"mudra_scheme_guide.pdf": ["Loans upto ₹50,000"]}
+  },
+  {
+    "question": "What interest rate will I pay on a MUDRA loan?",
+    "hinglish": "MUDRA loan par byaj kitna lagta hai?",
+    "hindi": "मुद्रा लोन पर ब्याज कितना लगता है?",
+    "answer": {"mudra_scheme_guide.pdf": ["Interest rates are to be charged"]}
+  },
+  {
+    "question": "Can I use a MUDRA loan for personal expenses?",
+    "hinglish": "Kya MUDRA loan ghar ke kharche ke liye use kar sakte hain?",
+    "hindi": "क्या मुद्रा लोन घर के खर्च के लिए इस्तेमाल कर सकते हैं?",
+    "answer": {"mudra_scheme_guide.pdf": ["not for consumption/personal"]}
+  },
+  {
+    "question": "How long do I get to repay a MUDRA loan?",
+    "answer": {"mudra_scheme_guide.pdf": ["suitable instalments", "Tenor of Assistance"]}
+  },
+  {
+    "question": "Are there processing fees on a Shishu loan?",
+    "answer": {"mudra_scheme_guide.pdf": ["charges for Shishu loans are waived"]}
+  },
+  {
+    "question": "Where can I apply for a MUDRA loan?",
+    "answer": {"mudra_scheme_guide.pdf": ["available at all bank branches", "extended by Banks, NBFCs"]}
+  },
+  {
+    "question": "Do I need a degree to get a MUDRA loan?",
+    "answer": {"mudra_scheme_guide.pdf": ["educational qualification"]}
+  },
+  {
+    "question": "What is the MUDRA Card?",
+    "answer": {"mudra_scheme_guide.pdf": ["MUDRA Card"]}
+  },
+  {
+    "question": "Can a partnership firm get a MUDRA loan?",
+    "hinglish": "Kya partnership firm ko MUDRA loan mil sakta hai?",
+    "hindi": "क्या पार्टनरशिप फर्म को मुद्रा लोन मिल सकता है?",
+    "answer": {"mudra_scheme_guide.pdf": ["Partnership Firm"]}
+  },
+  {
+    "question": "Can I buy machinery with a MUDRA loan?",
+    "hinglish": "Kya MUDRA loan se machine kharid sakte hain?",
+    "hindi": "क्या मुद्रा लोन से मशीन खरीद सकते हैं?",
+    "answer": {"mudra_scheme_guide.pdf": ["acquiring capital assets"]}
+  },
+  {
+    "question": "My customer is not paying me on time. What can I do?",
+    "hinglish": "Customer time par payment nahi kar raha, kya karun?",
+    "hindi": "ग्राहक समय पर भुगतान नहीं कर रहा, क्या करूं?",
+    "answer": {"rbi_priority_lending.pdf": ["45 days", "compound interest with monthly", "Facilitation Council"]}
+  },
+  {
+    "question": "How long can a bank take to decide on my loan application?",
+    "hinglish": "Bank loan application par kitne din mein faisla karta hai?",
+    "hindi": "बैंक लोन के आवेदन पर कितने दिन में फैसला करता है?",
+    "answer": {"rbi_priority_lending.pdf": ["14 working days"]}
+  },
+  {
+    "question": "The bank rejected my loan. Do they have to tell me why?",
+    "hinglish": "Bank ne loan reject kar diya, kya wajah batani padegi?",
+    "hindi": "बैंक ने लोन रिजेक्ट कर दिया, क्या उसे वजह बतानी पड़ेगी?",
+    "answer": {"rbi_priority_lending.pdf": ["rejection of the loan"]}
+  },
+  {
+    "question": "What is CGTMSE?",
+    "answer": {"rbi_priority_lending.pdf": ["Credit Guarantee Fund Trust"]}
+  },
+  {
+    "question": "How does a bank calculate my working capital limit?",
+    "answer": {"rbi_priority_lending.pdf": ["minimum 20% of their estimated turnover"]}
+  },
+  {
+    "question": "What is TReDS?",
+    "answer": {"rbi_priority_lending.pdf": ["objective of TReDS"]}
+  },
+  {
+    "question": "What happens if I miss my EMI for two months?",
+    "hinglish": "Do mahine EMI nahi bhari to kya hoga?",
+    "hindi": "दो महीने ईएमआई नहीं भरी तो क्या होगा?",
+    "answer": {"rbi_priority_lending.pdf": ["SMA-1 Principal", "SMA-2 Principal"]}
+  },
+  {
+    "question": "Does a retail shop count as an MSME?",
+    "hinglish": "Kya kirana dukaan MSME mein aati hai?",
+    "hindi": "क्या किराना दुकान एमएसएमई में आती है?",
+    "answer": {"rbi_priority_lending.pdf": ["Retail and Wholesale trade as MSMEs"]}
+  },
+  {
+    "question": "Can I get a bank loan without collateral?",
+    "hinglish": "Bina guarantee ke bank loan mil sakta hai?",
+    "hindi": "क्या बिना गारंटी के बैंक लोन मिल सकता है?",
+    "answer": {"rbi_priority_lending.pdf": ["not to accept collateral", "without the need for collaterals"], "mudra_scheme_guide.pdf": ["not to accept collateral"]}
+  },
+  {
+    "question": "I have no PAN or GST number. Can I still register as an MSME?",
+    "hinglish": "PAN ya GST number nahi hai, phir bhi MSME registration ho sakta hai?",
+    "hindi": "पैन या जीएसटी नंबर नहीं है, फिर भी एमएसएमई रजिस्ट्रेशन हो सकता है?",
+    "answer": {"rbi_priority_lending.pdf": ["Udyam Assist"]}
+  },
+  {
+    "question": "Can I settle a bad loan with one payment?",
+    "answer": {"rbi_priority_lending.pdf": ["One Time Settlement"]}
+  },
+  {
+    "question": "What is the turnover limit for a small enterprise?",
+    "answer": {"rbi_priority_lending.pdf": ["turnover does not exceed ₹100 crore"]}
+  },
+  {
+    "question": "Do banks give free training to small business owners?",
+    "answer": {"rbi_priority_lending.pdf": ["RSETI", "Financial Literacy Centres"]}
+  },
+  {
+    "question": "Can I get a term loan and working capital together?",
+    "answer": {"rbi_priority_lending.pdf": ["composite loan limit", "jointly must also sanction"]}
+  },
+  {
+    "question": "Does the bank have to give me a receipt for my loan application?",
+    "answer": {"rbi_priority_lending.pdf": ["acknowledgement"]}
+  },
+  {
+    "question": "Is a credit rating compulsory for a small business loan?",
+    "answer": {"rbi_priority_lending.pdf": ["credit rating mandatory", "rating agencies is not compulsory"]}
+  },
+  {
+    "question": "Who can help me prepare a project report for a bank loan?",
+    "answer": {"rbi_priority_lending.pdf": ["preparing project reports", "Certified Credit Counsellors"]}
+  },
+  {
+    "question": "What is cluster financing?",
+    "answer": {"rbi_priority_lending.pdf": ["cluster has been defined"]}
+  },
+  {
+    "question": "Are business loan rates linked to the RBI repo rate?",
+    "answer": {"rbi_priority_lending.pdf": ["external benchmark"]}
+  },
+  {
+    "question": "When does a loan become an NPA?",
+    "answer": {"rbi_priority_lending.pdf": ["SMA-2 Principal", "turns into a Non-Performing"]}
+  },
+  {
+    "question": "How can I track my loan application?",
+    "hinglish": "Loan application ka status kaise pata karein?",
+    "hindi": "लोन आवेदन की स्थिति कैसे पता करें?",
+    "answer": {"rbi_priority_lending.pdf": ["Credit Proposal Tracking System", "status of the application is sent automatically"]}
+  },
+  {
+    "question": "How much of my loan does the credit guarantee cover?",
+    "hinglish": "Credit guarantee mein loan ka kitna hissa cover hota hai?",
+    "hindi": "क्रेडिट गारंटी में लोन का कितना हिस्सा कवर होता है?",
+    "answer": {"rbi_priority_lending.pdf": ["75-90 per cent", "credit facility up to ₹10 crore"]}
+  },
+  {
+    "question": "Who settles a dispute over an unpaid bill?",
+    "answer": {"rbi_priority_lending.pdf": ["Facilitation Council"]}
+  },
+  {
+    "question": "What does priority sector lending mean?",
+    "answer": {"rbi_priority_lending.pdf": ["What is meant by Priority Sector Lending"]}
+  },
+  {
+    "question": "What is a special mention account?",
+    "answer": {"rbi_priority_lending.pdf": ["Special Mention Account"]}
+  },
+  {
+    "question": "Does the RBI fix the interest rate on business loans?",
+    "answer": {"rbi_priority_lending.pdf": ["have been deregulated by RBI"]}
+  },
+  {
+    "question": "What relief was there for loans hit by Covid?",
+    "answer": {"rbi_msme_resolution.pdf": ["Covid-19"]}
+  },
+  {
+    "question": "Did the Covid relief need GST registration?",
+    "answer": {"rbi_msme_resolution.pdf": ["GST-registered on the date"]}
+  },
+  {
+    "question": "What was the loan limit for the Covid restructuring scheme?",
+    "answer": {"rbi_msme_resolution.pdf": ["does not exceed ₹25 crore"]}
+  },
+  {
+    "question": "When did the Covid loan restructuring scheme close?",
+    "answer": {"rbi_msme_resolution.pdf": ["invoked by September 30, 2021"]}
+  },
+  {
+    "question": "Is Udyam registration free?",
+    "hinglish": "Kya Udyam registration free hai?",
+    "hindi": "क्या उद्यम रजिस्ट्रेशन मुफ्त है?",
+    "answer": {"udyam_registration_guide.pdf": ["free of cost"]}
+  },
+  {
+    "question": "Which state has the most registered MSMEs?",
+    "answer": {"udyam_registration_guide.pdf": ["Maharashtra has the highest number of enterprises"]}
+  },
+  {
+    "question": "What share of registered MSMEs are owned by women?",
+    "answer": {"udyam_registration_guide.pdf": ["17.2%"]}
+  },
+  {
+    "question": "How many people do registered MSMEs employ?",
+    "answer": {"udyam_registration_guide.pdf": ["1,01,03,152 employment"]}
+  },
+  {
+    "question": "Are most registered MSMEs in services or manufacturing?",
+    "answer": {"udyam_registration_guide.pdf": ["Service based enterprises"]}
+  }
+]

@@ -7,15 +7,19 @@ import streamlit as st
 from streamlit.testing.v1 import AppTest
 
 from src.dashboard import ask_tab
-from src.dashboard.formatting import plain, rupees, short_rupees, with_rupee_signs
+from src.dashboard.formatting import ordinal, plain, rupees, short_rupees, with_rupee_signs
 from src.data_pipeline.generate_synthetic_data import generate_all_data
 from src.database import db
 from src.rag_engine import rag_agent
 
 PASSAGE = {
-    "text": "and MUDRA loans are given through banks.",
+    "text": "12. Availability of the loan\nMUDRA loans are given\nthrough banks.\n\nAlso by NBFCs.",
     "metadata": {"source_file": "gst_concept_guide.pdf"},
-    "hybrid_score": 0.8, "semantic_score": 0.7, "bm25_score": 0.95,
+    "meaning_rank": 1, "keyword_rank": 3,
+}
+GST_RETURN = {
+    "text": "GST Return for Sharma Textile Traders. Taxable value: Rs 491,055.",
+    "metadata": {"source_file": "GST return 12-2023", "data_type": "gst_return", "period": "12-2023"},
 }
 ANSWER = {"answer": "Visit your bank [Source 1].", "category": "scheme", "passages": [PASSAGE], "grounded": True}
 
@@ -88,7 +92,22 @@ def test_answer_is_shown_with_its_sources(app):
     assert "Visit your bank [Source 1]." in page
     assert "Backed by its sources" in page
     assert "January 2018" in page  # The reader is told that this source is old
-    assert "… MUDRA loans are given through banks. …" in page
+    assert '<p class="passage-heading">12. Availability of the loan</p>' in page
+    assert '<p class="passage">MUDRA loans are given through banks.</p><p class="passage">Also by NBFCs.</p>' in page
+    assert "Found 1st by meaning, 3rd by keywords" in page
+
+
+def test_a_passage_can_be_found_by_meaning_alone(app, monkeypatch):
+    monkeypatch.setattr(FakeAgent, "result", {**ANSWER, "passages": [{**PASSAGE, "keyword_rank": None}]})
+    assert "Found 1st by meaning</p>" in ask(app, "मुद्रा लोन कौन ले सकता है?")
+
+
+def test_own_figures_are_shown_as_a_source(app, monkeypatch):
+    monkeypatch.setattr(FakeAgent, "result", {**ANSWER, "category": "financial", "passages": [GST_RETURN, PASSAGE]})
+    page = ask(app, "What was my revenue last month?")
+    assert "Took this business's latest GST returns from the database" in page
+    assert "Taxable value: ₹4,91,055." in page
+    assert "Taken straight from the database" in page
 
 
 @pytest.mark.parametrize("grounded, label", [(False, "Not fully backed"), (None, "Not checked")])
@@ -148,6 +167,11 @@ def test_short_rupees():
 
 def test_amounts_inside_sentences():
     assert with_rupee_signs("revenue of Rs 491,055, up to Rs 5 Lakh") == "revenue of ₹4,91,055, up to ₹5 Lakh"
+
+
+def test_ordinal():
+    assert [ordinal(n) for n in (1, 2, 3, 4, 11, 12, 13, 21, 22, 25)] == [
+        "1st", "2nd", "3rd", "4th", "11th", "12th", "13th", "21st", "22nd", "25th"]
 
 
 def test_plain_text_is_not_read_as_markdown():

@@ -17,7 +17,7 @@ from google.genai import types
 load_dotenv()
 
 GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite")
-CALLS_PER_HOUR = int(os.getenv("GEMINI_CALLS_PER_HOUR", "60"))  # An answer takes two or three calls
+CALLS_PER_HOUR = int(os.getenv("GEMINI_CALLS_PER_HOUR", "60"))  # An answer takes two calls
 SECONDS_APART = 5       # The free tier limits the number of calls in a minute
 LONGEST_WAIT = 30       # Seconds a question may wait for its turn
 TIME_LIMIT = 30         # Seconds Gemini has to reply

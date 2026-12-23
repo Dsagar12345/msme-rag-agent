@@ -2,7 +2,7 @@
 """What each source document is and how old it is.
 
 Tax rules and schemes change, so the agent tells Gemini the date of every source it uses, and
-the dashboard shows it to the reader. When you replace a PDF, update its entry here.
+the dashboard shows it to the reader. When you replace a document, update its entry here.
 """
 from datetime import datetime
 
@@ -64,8 +64,6 @@ def gst_return_passage(business_id: str, record: dict) -> dict:
             "source_file": f"GST return {record.get('return_period', '')}",
             "data_type": "gst_return",
             "period": record.get("return_period", ""),
-            "category": "financial",
-            "authority": "business_data",
         },
     }
 
@@ -80,7 +78,15 @@ def describe_source(metadata: dict) -> dict:
     file_name = metadata.get("source_file", "Unknown document")
     return DOCUMENTS.get(file_name, {
         "title": file_name,
-        "publisher": metadata.get("authority", "Unknown publisher"),
+        "publisher": "Unknown publisher",
         "date": "undated",
         "note": "",
     })
+
+
+def searchable_text(passage: dict) -> str:
+    """
+    What the searches look through: the passage, with its document's title in front. By itself, "7.
+    Interest rate: as per the policy decision of the bank" doesn't say that it's about MUDRA loans.
+    """
+    return f"{describe_source(passage['metadata'])['title']}. {passage['text']}"
