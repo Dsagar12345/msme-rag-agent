@@ -212,7 +212,7 @@ The page in `web` answers with an AI account the visitor already has, such as Ch
 
 An answer can link only to Indian government sites, RBI and MUDRA. AI Connect replaces one that links anywhere else.
 
-To run it, start the API, then do this in a second terminal. You need Node.js 24.
+To run it, start the API, then do this in a second terminal. You need Node.js 26.
 
 ```
 cd web
