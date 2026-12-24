@@ -179,7 +179,7 @@ The first question loads the embedding model, so it takes longer. After that, an
 
 If the key is missing, the database is empty or the Gemini limit is used up, `/ask` returns a 503 error that says what to do. If Gemini doesn't answer, it returns a 502 error. The details of a Gemini error go to the server's logs and not to the caller.
 
-The API has no login. The command above makes it reachable only from your own computer. Add a login before you open it to anyone else.
+The API has no login. The command above makes it reachable only from your own computer, and it refuses requests sent to any address but `127.0.0.1` and `localhost`. Before you open it to anyone else, add a login, and add your own address to `ALLOWED_HOSTS` in `src/api/main.py`.
 
 ## The MCP server
 
