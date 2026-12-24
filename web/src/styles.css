@@ -136,6 +136,13 @@ a {
   color: var(--muted);
 }
 
+/* ── The chat ───────────────────────────────────────────────────── */
+/* Keeps AI Connect's hidden labels inside the list of answers. Without this they stretch the whole card, and the
+   browser can scroll the card's header out of view. */
+.aic-log {
+  position: relative;
+}
+
 /* ── What an answer was looked up in ────────────────────────────── */
 .evidence {
   margin-top: 0.75rem;

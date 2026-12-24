@@ -274,7 +274,7 @@ To check a new installation, including the model download and a real call to Gem
 - The documents are in English. About one in five questions in Hindi script doesn't find the right passage, so ask in English when it matters.
 - The search is scored, but Gemini's written answers aren't yet.
 - The chat page was tested with one small open model, Qwen3.5 4B, on 12 questions in English, Hindi and Hinglish. It used the right tool each time, but two answers had a detail that isn't in the documents. The page doesn't check answers against their sources the way the dashboard does, so read the passages under each one.
-- Signing in with AI Wallet or OpenRouter hasn't been tested yet.
+- Signing in with OpenRouter was tested with a real account, and all six answers matched the documents and the figures. Signing in with AI Wallet hasn't been tested yet.
 - The tables of tax rates in the income tax document are jumbled, because the columns of the PDF run into each other.
 - The Udyam document is a 2020 statistics bulletin, not a registration guide, so answers about registering are thin.
 - The grounding check is another Gemini call, so it can be wrong too.
