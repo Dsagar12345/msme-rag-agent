@@ -12,6 +12,11 @@ const gstReturns = (...months: string[]) => ({
   result: JSON.stringify({ returns: months.map((month) => ({ month, sales: 100, paid_in_cash: 9, days_late: 0 })) }),
 });
 
+const healthCheck = {
+  call: { id: 'c', name: 'get_financial_health', arguments: {} },
+  result: JSON.stringify({ score: 79.7, rating: 'Good', parts: [{ name: 'Growth', score: 50, reason: 'Flat.' }] }),
+};
+
 describe('evidenceFrom', () => {
   it('puts the passages of two searches under their documents, each once', () => {
     const { documents } = evidenceFrom([
@@ -30,6 +35,12 @@ describe('evidenceFrom', () => {
     expect(returns.map(({ month }) => month)).toEqual(['2023-11', '2023-12']);
   });
 
+  it('gives the health score with its parts', () => {
+    expect(evidenceFrom([healthCheck]).health).toEqual({
+      score: 79.7, parts: [{ name: 'Growth', score: 50, reason: 'Flat.' }],
+    });
+  });
+
   it.each([
     ['a tool that is still running', null],
     ['a tool that failed', 'Tool error: The vector database is empty.'],
@@ -37,7 +48,9 @@ describe('evidenceFrom', () => {
     ['a result with other fields', '{"rows": []}'],
     ['an empty result', 'null'],
   ])('shows nothing for %s', (_, result) => {
-    const call = { id: 'a', name: 'search_documents', arguments: {} };
-    expect(evidenceFrom([{ call, result }])).toEqual({ documents: [], returns: [] });
+    const tools = ['search_documents', 'get_gst_returns', 'get_financial_health'].map((name) => (
+      { call: { id: name, name, arguments: {} }, result }
+    ));
+    expect(evidenceFrom(tools)).toEqual({ documents: [], returns: [], health: null });
   });
 });

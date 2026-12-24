@@ -30,7 +30,7 @@ class Passage(BaseModel):
     title: str
     publisher: str
     date: str = Field(description="When the document was published.")
-    changed_since: str = Field(description="What has changed since then. Empty if nothing is known.")
+    changed_since: str = Field(description="What has changed in the document since. Empty if nothing is known.")
     text: str
 
 
@@ -119,11 +119,11 @@ def build_mcp_server(load_search: Callable[[], dict] = get_search, db_path=db.DB
             min_length=3, max_length=300)],
         max_results: Annotated[int, Field(description="How many passages to return.", ge=1, le=8)] = 5,
     ) -> SearchResults:
-        """Search official documents on GST, income tax, bank loans, MUDRA loans and Udyam registration.
+        """Search official documents on GST, income tax, bank and MUDRA loans, late-paying customers and Udyam.
 
         They are published by CBIC, the Income Tax Department, RBI, MUDRA and the Ministry of MSME. Each
-        passage comes with its document's date and what has changed since. If no passage answers the
-        question, search again in other words.
+        passage comes with its document's date and what has changed in the document since, which may be
+        about another part of it. If no passage answers the question, search again in other words.
         """
         try:
             engine = load_search()["search_engine"]

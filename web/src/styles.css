@@ -209,17 +209,17 @@ a {
   overflow-wrap: anywhere;
 }
 
-.returns {
+.figures {
   margin-bottom: 1.1rem;
   overflow-x: auto;
 }
 
-.returns table {
+.figures table {
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
 }
 
-.returns caption {
+.figures caption {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -227,28 +227,33 @@ a {
   clip-path: inset(50%);
 }
 
-.returns :is(th, td) {
+.figures :is(th, td) {
   padding: 0.35rem 1.25rem 0.25rem 0;
   border-bottom: 1px solid var(--line);
   text-align: right;
   white-space: nowrap;
 }
 
-.returns :is(th:first-child, td:last-child, th:last-child) {
+.figures :is(th:first-child, td:last-child, th:last-child) {
   text-align: left;
 }
 
-.returns thead th {
+.figures thead th {
   color: var(--muted);
   font-weight: 400;
 }
 
-.returns tbody th {
+.figures tbody th {
   font-weight: 400;
 }
 
-.returns .late {
+.figures .late {
   color: var(--critical);
+}
+
+.figures .reason {
+  min-width: 12rem;
+  white-space: normal;
 }
 
 @media (max-width: 40rem) {

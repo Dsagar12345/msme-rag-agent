@@ -202,9 +202,13 @@ Start the API as above, and the tools are at `http://127.0.0.1:8000/mcp`:
 
 The page in `web` answers with an AI account the visitor already has, such as ChatGPT, Claude or Gemini. It uses [AI Connect](https://github.com/tensorpass/aiconnect), an open-source SDK. The visitor's own plan pays for each answer, so the page needs no key and shares no hourly limit.
 
+![The chat page: an answer about how long a bank may take over a loan application, with the RBI document it came from stamped July 2025](docs/chat.png)
+
+*Written by Qwen3.5 4B, a small open model, during testing.*
+
 1. The page gives the visitor's AI its instructions ([`assistant.ts`](web/src/assistant.ts)) and the MCP tools.
 2. The AI asks for a tool, the page calls it, and the AI reads the result. It can do this several times.
-3. Under the answer, the page lists the documents and GST returns that were looked up ([`evidence.ts`](web/src/evidence.ts)). Each document is stamped with its date and says what has changed since.
+3. Under the answer, the page lists the documents, GST returns and health score that were looked up ([`evidence.ts`](web/src/evidence.ts)). Each document is stamped with its date and says what has changed since.
 
 An answer can link only to Indian government sites, RBI and MUDRA. AI Connect replaces one that links anywhere else.
 
@@ -269,7 +273,8 @@ To check a new installation, including the model download and a real call to Gem
 - Some source documents are out of date. The GST guide is from January 2018, the loan relief in one RBI document closed to new requests in September 2021, and two documents give the old ₹10 lakh limit for loans without collateral. The dashboard shows each document's date and what has changed since, and the agent passes both to Gemini. Those notes are written by hand in `documents.py`, so they need updating when a rule changes.
 - The documents are in English. About one in five questions in Hindi script doesn't find the right passage, so ask in English when it matters.
 - The search is scored, but Gemini's written answers aren't yet.
-- The chat page has been tested with a stand-in for the AI, and not yet with a real account.
+- The chat page was tested with one small open model, Qwen3.5 4B, on 12 questions in English, Hindi and Hinglish. It used the right tool each time, but two answers had a detail that isn't in the documents. The page doesn't check answers against their sources the way the dashboard does, so read the passages under each one.
+- Signing in with AI Wallet or OpenRouter hasn't been tested yet.
 - The tables of tax rates in the income tax document are jumbled, because the columns of the PDF run into each other.
 - The Udyam document is a 2020 statistics bulletin, not a registration guide, so answers about registering are thin.
 - The grounding check is another Gemini call, so it can be wrong too.
