@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from src.api import main
 from src.data_pipeline.generate_synthetic_data import BUSINESS_PROFILES, generate_business_profile
 from src.database.db import build_database
-from src.rag_engine import vector_store
+from src.rag_engine import shared, vector_store
 
 client = TestClient(main.app)
 
@@ -179,7 +179,7 @@ class FakeVectorStore:
 def fake_vector_store(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(vector_store, "MSMEVectorStore", FakeVectorStore)
-    monkeypatch.setattr(main, "_shared_components", {})
+    monkeypatch.setattr(shared, "_parts", {})
     return FakeVectorStore
 
 

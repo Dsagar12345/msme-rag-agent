@@ -1,5 +1,6 @@
 venv/
 .env
+.env.local
 .streamlit/secrets.toml
 __pycache__/
 *.pyc
@@ -14,5 +15,6 @@ data/raw/
 .DS_Store
 *.egg-info/
 dist/
+node_modules/
 build/
 .pytest_cache/

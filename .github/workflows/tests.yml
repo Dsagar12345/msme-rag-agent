@@ -24,6 +24,26 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest
 
+  # The chat page. The build checks its types too.
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
+
   # Asks the search every question in evaluation/questions.json, and fails if it finds fewer answers
   # than it should. The scores are on the page of each run.
   search-quality:
