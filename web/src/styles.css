@@ -1,0 +1,262 @@
+/* The colours and typefaces of the Streamlit dashboard (.streamlit/config.toml), so the two look like one project. */
+
+:root {
+  --indigo: #3d48c4;
+  --indigo-soft: #eef0fc;
+  --ink: #1b1d2e;
+  --muted: #5d6178;
+  --line: #dcdfee;
+  --page: #ffffff;
+  --warning: #9a4a06;
+  --critical: #b3261e;
+
+  color-scheme: light dark;
+  font-family: Hind, sans-serif;
+  color: var(--ink);
+  background: var(--page);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --indigo: #a5adff;
+    --indigo-soft: #23284a;
+    --ink: #e8eaf6;
+    --muted: #a3a7bd;
+    --line: #34384f;
+    --page: #14151f;
+    --warning: #f0a35e;
+    --critical: #ff8a7a;
+  }
+}
+
+/* The same colours for AI Connect's chat. The two attributes make this win over its own dark theme. */
+:root[data-aic-theme='auto'] {
+  --aic-ink: var(--ink);
+  --aic-muted: var(--muted);
+  --aic-surface: var(--page);
+  --aic-border: var(--line);
+  --aic-accent: var(--indigo);
+  --aic-accent-ink: var(--page);
+  --aic-focus: var(--indigo);
+  --aic-radius: 8px;
+  --aic-inline-height: min(44rem, 85svh);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 56rem;
+  margin: 0 auto;
+  padding: 2.5rem 1.25rem 3rem;
+}
+
+h1,
+h3 {
+  font-family: 'Anek Latin', Hind, sans-serif;
+  line-height: 1.15;
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+  max-width: 20ch;
+  font-size: clamp(2rem, 1.4rem + 2.6vw, 2.75rem);
+  font-weight: 700;
+  text-wrap: balance;
+}
+
+header > p {
+  margin: 0;
+  max-width: 62ch;
+  font-size: 1.05rem;
+  line-height: 1.6;
+}
+
+a {
+  color: var(--indigo);
+}
+
+.problem {
+  margin: 1.5rem 0 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--critical);
+  border-radius: 4px;
+  color: var(--critical);
+}
+
+/* ── The business ───────────────────────────────────────────────── */
+.businesses {
+  margin: 1.75rem 0 1.25rem;
+  padding: 0;
+  border: 0;
+}
+
+.businesses legend {
+  margin-bottom: 0.4rem;
+  padding: 0;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.choices span {
+  display: block;
+  padding: 0.5rem 1rem 0.35rem; /* Hind sits high in its line box */
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.choices input {
+  position: absolute;
+  opacity: 0;
+}
+
+.choices input:checked + span {
+  border-color: var(--indigo);
+  background: var(--indigo-soft);
+  color: var(--indigo);
+}
+
+.choices input:focus-visible + span {
+  outline: 2px solid var(--indigo);
+  outline-offset: 2px;
+}
+
+.about {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+}
+
+/* ── What an answer was looked up in ────────────────────────────── */
+.evidence {
+  margin-top: 0.75rem;
+  padding-top: 0.9rem;
+  border-top: 1px solid var(--line);
+  font-size: 0.95rem;
+}
+
+.evidence h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.evidence ul {
+  display: grid;
+  gap: 1.1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.document {
+  display: grid;
+  grid-template-columns: 8.5rem 1fr;
+  gap: 0.35rem 1rem;
+  align-items: start;
+}
+
+/* The date as a rubber stamp, like the source check on the dashboard. */
+.stamp {
+  justify-self: start;
+  padding: 0.3rem 0.6rem 0.15rem;
+  border: 2px solid var(--indigo);
+  border-radius: 3px;
+  color: var(--indigo);
+  font: 600 0.95rem/1.2 'Anek Latin', sans-serif;
+  transform: rotate(-2deg);
+}
+
+.document p {
+  margin: 0 0 0.25rem;
+  line-height: 1.5;
+}
+
+.document-title {
+  font-weight: 600;
+}
+
+.document-title span {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.changed {
+  color: var(--warning);
+}
+
+.evidence summary {
+  width: fit-content;
+  color: var(--indigo);
+  cursor: pointer;
+}
+
+.evidence blockquote {
+  margin: 0.6rem 0 0;
+  padding: 0 0 0.6rem;
+  border-bottom: 1px solid var(--line);
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.returns {
+  margin-bottom: 1.1rem;
+  overflow-x: auto;
+}
+
+.returns table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.returns caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.returns :is(th, td) {
+  padding: 0.35rem 1.25rem 0.25rem 0;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.returns :is(th:first-child, td:last-child, th:last-child) {
+  text-align: left;
+}
+
+.returns thead th {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.returns tbody th {
+  font-weight: 400;
+}
+
+.returns .late {
+  color: var(--critical);
+}
+
+@media (max-width: 40rem) {
+  main {
+    padding-top: 1.5rem;
+  }
+
+  .document {
+    grid-template-columns: 1fr;
+  }
+}

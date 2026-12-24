@@ -4,7 +4,7 @@
 
 Answers tax, loan and government-scheme questions for small Indian businesses, in English, Hindi or Hinglish. Each answer uses public documents and the business's own GST figures, and cites its sources.
 
-It has a dashboard, a REST API, and a SQL database of sample GST returns and bank entries.
+It has a dashboard, a REST API, a chat that runs on the visitor's own AI account, and a SQL database of sample GST returns and bank entries.
 
 ![The dashboard's Financial health tab: a score out of 100 with its five parts, alerts, and charts of sales and GST](docs/dashboard.png)
 
@@ -58,6 +58,8 @@ It also lists the questions that were missed. GitHub runs it on every pull reque
 | `src/rag_engine` | The embedding model, ChromaDB vector store, hybrid search and agent |
 | `src/financial_intelligence` | A health score and alerts worked out from GST returns, without an LLM |
 | `src/api` | A FastAPI app that serves the agent, health score and alerts over HTTP |
+| `src/mcp_server` | The search and the figures as MCP tools, for other AI models to use |
+| `web` | The chat page, in React and TypeScript |
 | `evaluation` | The questions that the search is scored on, and the script that scores it |
 | `tests` | Tests for all of the above, and a setup check |
 | `data/documents` | Six documents by RBI, CBIC, the Income Tax Department, MUDRA and the Ministry of MSME, as Markdown |
@@ -179,6 +181,47 @@ If the key is missing, the database is empty or the Gemini limit is used up, `/a
 
 The API has no login. The command above makes it reachable only from your own computer. Add a login before you open it to anyone else.
 
+## The MCP server
+
+The agent above writes its answers with Gemini. The API also offers its search and figures as [MCP](https://modelcontextprotocol.io) tools, so that another AI model can look things up and write the answer itself. That needs no Gemini key.
+
+Start the API as above, and the tools are at `http://127.0.0.1:8000/mcp`:
+
+| Tool | What it returns |
+|---|---|
+| `search_documents` | The best passages for a question, each with its document's date and what has changed since |
+| `list_businesses` | The three sample businesses and their IDs |
+| `get_gst_returns` | Up to 24 months of a business's sales, GST, tax credit and late filings |
+| `get_financial_health` | The score out of 100 with its reasons, and the alerts |
+
+- Every tool only reads.
+- The server refuses requests from other websites, so a page you have open in another tab can't use it.
+- When a tool can't answer, its error says what to do next, because the model reads it.
+
+## Chat with your own AI account
+
+The page in `web` answers with an AI account the visitor already has, such as ChatGPT, Claude or Gemini. It uses [AI Connect](https://github.com/tensorpass/aiconnect), an open-source SDK. The visitor's own plan pays for each answer, so the page needs no key and shares no hourly limit.
+
+1. The page gives the visitor's AI its instructions ([`assistant.ts`](web/src/assistant.ts)) and the MCP tools.
+2. The AI asks for a tool, the page calls it, and the AI reads the result. It can do this several times.
+3. Under the answer, the page lists the documents and GST returns that were looked up ([`evidence.ts`](web/src/evidence.ts)). Each document is stamped with its date and says what has changed since.
+
+An answer can link only to Indian government sites, RBI and MUDRA. AI Connect replaces one that links anywhere else.
+
+To run it, start the API, then do this in a second terminal. You need Node.js 24.
+
+```
+cd web
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. To get answers, use one of these:
+
+- **AI Wallet:** add the [browser extension](https://tensorpass.app/wallet) and connect an AI account in it.
+- **OpenRouter:** sign in on the page. Answers use your OpenRouter credits.
+- **A site key:** visitors then get three free answers a day without an account. [`.env.example`](web/.env.example) says how to add one. TensorPass, who make AI Connect, say that free answers go to models whose providers may train on them, so don't type anything private.
+
 ## Put the dashboard online
 
 Streamlit Community Cloud hosts it free from this repo.
@@ -207,7 +250,16 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-They need no Gemini key and no model download. The SQL queries are checked against the same sums done in pandas. GitHub runs the tests on every pull request and every change to `main`.
+They need no Gemini key and no model download. The SQL queries are checked against the same sums done in pandas.
+
+The chat page has its own tests, which use a stand-in for the AI:
+
+```
+cd web
+npm test
+```
+
+GitHub runs both on every pull request and every change to `main`.
 
 To check a new installation, including the model download and a real call to Gemini, run `python tests/test_setup.py`.
 
@@ -217,6 +269,7 @@ To check a new installation, including the model download and a real call to Gem
 - Some source documents are out of date. The GST guide is from January 2018, the loan relief in one RBI document closed to new requests in September 2021, and two documents give the old ₹10 lakh limit for loans without collateral. The dashboard shows each document's date and what has changed since, and the agent passes both to Gemini. Those notes are written by hand in `documents.py`, so they need updating when a rule changes.
 - The documents are in English. About one in five questions in Hindi script doesn't find the right passage, so ask in English when it matters.
 - The search is scored, but Gemini's written answers aren't yet.
+- The chat page has been tested with a stand-in for the AI, and not yet with a real account.
 - The tables of tax rates in the income tax document are jumbled, because the columns of the PDF run into each other.
 - The Udyam document is a 2020 statistics bulletin, not a registration guide, so answers about registering are thin.
 - The grounding check is another Gemini call, so it can be wrong too.
