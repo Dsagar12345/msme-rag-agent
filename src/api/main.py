@@ -13,6 +13,7 @@ from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,6 +26,10 @@ from src.rag_engine.shared import SearchNotReady, get_search
 load_dotenv()
 
 DB_PATH = db.DB_PATH
+
+# The addresses the API answers at. Without this list, a website you open could point its own name at
+# this computer, and its page could then send questions to /ask and use up your Gemini limit.
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
 # What to tell the caller when Gemini gives no answer. The details are in the server's logs.
 GEMINI_PROBLEMS = {
@@ -53,6 +58,7 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
 
 
 @app.exception_handler(db.DatabaseNotBuilt)
