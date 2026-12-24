@@ -1,5 +1,5 @@
 # src/api/main.py
-"""REST API for the MSME RAG Agent.
+"""REST API for the MSME RAG Agent, and its MCP server at /mcp.
 
 Start it from the project folder:
 
@@ -9,7 +9,7 @@ Then open http://127.0.0.1:8000/docs to try every endpoint in the browser.
 """
 import os
 import threading
-from pathlib import Path
+from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
@@ -19,6 +19,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.database import db
 from src.financial_intelligence.alert_system import ProactiveAlertSystem
 from src.financial_intelligence.health_scorer import FinancialHealthScorer
+from src.mcp_server.server import build_mcp_server
+from src.rag_engine.shared import SearchNotReady, get_search
 
 load_dotenv()
 
@@ -31,6 +33,17 @@ GEMINI_PROBLEMS = {
     "error": (502, "Gemini didn't answer. Try again in a minute."),
 }
 
+mcp_server = build_mcp_server()
+# Each request stands alone, so a restart of the API doesn't break a chat that is open in a browser.
+mcp_app = mcp_server.streamable_http_app(stateless_http=True)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with mcp_server.session_manager.run():
+        yield
+
+
 app = FastAPI(
     title="MSME RAG Agent API",
     description=(
@@ -38,11 +51,13 @@ app = FastAPI(
         "and scores their financial health from GST returns."
     ),
     version="1.0.0",
+    lifespan=lifespan,
 )
 
 
 @app.exception_handler(db.DatabaseNotBuilt)
-def database_not_built(request: Request, error: db.DatabaseNotBuilt):
+@app.exception_handler(SearchNotReady)
+def not_ready(request: Request, error: Exception):
     return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
@@ -88,9 +103,7 @@ def load_gst_records(business_id: str) -> list[dict]:
 
 
 # ── Agents ─────────────────────────────────────────────────────────
-# Loading the embedding model and building the keyword index takes a while, so it
-# happens once, on the first question, and every business's agent shares them.
-_shared_components = {}
+# One agent for each business, made on its first question. They all share one copy of the search.
 _agents = {}
 _agents_lock = threading.Lock()
 
@@ -101,33 +114,10 @@ def _build_agent(business_id: str):
             status_code=503,
             detail="GEMINI_API_KEY is not set. Add it to a .env file in the project folder.",
         )
-    # The agent reads its data from paths relative to the project folder.
-    if not Path("data/processed/knowledge_base_chunks.json").exists():
-        raise HTTPException(
-            status_code=503,
-            detail="Start the API from the project folder, the one with README.md in it.",
-        )
-
     # Imported here so the other endpoints work without a key or a vector database.
-    from src.rag_engine.hybrid_search import HybridSearchEngine
-    from src.rag_engine.query_classifier import QueryClassifier
     from src.rag_engine.rag_agent import MSMERAGAgent
-    from src.rag_engine.vector_store import MSMEVectorStore
 
-    if not _shared_components:
-        vector_store = MSMEVectorStore()
-        if vector_store.passages.count() == 0:
-            raise HTTPException(
-                status_code=503,
-                detail="The vector database is empty. Run: python src/rag_engine/vector_store.py",
-            )
-        _shared_components.update(
-            vector_store=vector_store,
-            search_engine=HybridSearchEngine(vector_store),
-            classifier=QueryClassifier(),
-        )
-
-    return MSMERAGAgent(business_id=business_id, **_shared_components)
+    return MSMERAGAgent(business_id=business_id, **get_search())
 
 
 def get_agent(business_id: str):
@@ -180,3 +170,8 @@ def ask(request: AskRequest):
         status_code, detail = GEMINI_PROBLEMS.get(result["problem"], GEMINI_PROBLEMS["error"])
         raise HTTPException(status_code=status_code, detail=detail)
     return {"business_id": request.business_id, **result}
+
+
+# ── MCP server ─────────────────────────────────────────────────────
+# It answers at /mcp. It comes last, because a mount at "/" takes every path that nothing above it does.
+app.mount("/", mcp_app)
