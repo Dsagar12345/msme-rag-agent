@@ -16,7 +16,7 @@ from src.data_pipeline.generate_synthetic_data import BUSINESS_PROFILES, generat
 from src.database.db import build_database
 from src.rag_engine import shared, vector_store
 
-client = TestClient(main.app)
+client = TestClient(main.app, base_url="http://127.0.0.1:8000")
 
 # (taxable value, days late) for six months. Two of the last three were filed late.
 SAMPLE_MONTHS = [(400000, 0), (420000, 0), (410000, 0), (430000, 0), (440000, 15), (450000, 30)]
@@ -103,6 +103,15 @@ def test_ask_returns_the_agents_answer(monkeypatch):
     assert body["sources"] == ["mudra_guidelines.pdf"]
     assert body["grounded"] is True
     assert agent.questions == ["How do I get a MUDRA loan?"]
+
+
+@pytest.mark.parametrize("host, status_code", [("evil.example:8000", 400), ("localhost:5173", 200)])
+def test_answers_only_at_this_computers_own_addresses(monkeypatch, host, status_code):
+    """A website can point its own name at this computer. Only the Host header then gives it away."""
+    agent = use_fake_agent(monkeypatch)
+    response = client.post("/ask", json={"question": "How do I apply for a MUDRA loan?"}, headers={"Host": host})
+    assert response.status_code == status_code
+    assert len(agent.questions) == (1 if status_code == 200 else 0)
 
 
 def test_ask_says_when_the_answer_could_not_be_checked(monkeypatch):
