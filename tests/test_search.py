@@ -1,6 +1,7 @@
 # tests/test_search.py
 """Tests for the search and the agent. No Gemini key or model download is needed."""
 import json
+import os
 
 import chromadb
 import numpy as np
@@ -121,6 +122,26 @@ def test_saved_vectors_are_reused(tmp_path, fake_model):
 
     second.embed_passages(["GST", "An edited document"])
     assert fake_model == ["passage: GST", "passage: MUDRA loan", "passage: An edited document"]
+
+
+def test_the_saved_file_is_only_written_when_the_passages_change(tmp_path, fake_model):
+    saved_file = tmp_path / "embeddings.npz"
+
+    def build(*texts):
+        """Is the file written again?"""
+        if saved_file.exists():
+            os.utime(saved_file, (0, 0))
+        model = EmbeddingModel(saved_file=str(saved_file))
+        model.embed_passages(list(texts))
+        model.save()
+        return saved_file.stat().st_mtime != 0
+
+    assert build("GST", "MUDRA loan")
+    assert not build("GST", "MUDRA loan")
+    assert build("GST", "MUDRA loan", "A new document")
+    assert build("GST", "MUDRA loan")  # The new document is removed again
+    with np.load(saved_file) as saved:
+        assert len(saved["keys"]) == 2
 
 
 def test_questions_and_passages_are_marked_for_the_model(tmp_path, fake_model):

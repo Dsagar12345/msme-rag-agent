@@ -48,6 +48,7 @@ class EmbeddingModel:
         if os.path.exists(saved_file):
             with np.load(saved_file) as saved:
                 self._saved = dict(zip(saved["keys"].tolist(), saved["vectors"]))
+        self._in_file = set(self._saved)
 
     def _load_model(self):
         with self._loading:
@@ -105,9 +106,15 @@ class EmbeddingModel:
         return self._work_out([f"query: {text}"])[0].tolist()
 
     def save(self):
-        """Saves every passage's vector used in this run, for next time"""
+        """
+        Saves every passage's vector used in this run, for next time. If the file already has exactly
+        these, it is left alone: Windows packs them differently, so git would show it as changed.
+        """
+        if set(self._used) == self._in_file:
+            return
         np.savez_compressed(self.saved_file, keys=np.array(list(self._used)),
                             vectors=np.array(list(self._used.values()), dtype=np.float32))
+        self._in_file = set(self._used)
 
 
 # ── Vector Store ───────────────────────────────────────────────────
