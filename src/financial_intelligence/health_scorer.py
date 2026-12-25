@@ -333,14 +333,14 @@ class FinancialHealthScorer:
 
         # Print report
         print(f"\n{color} Overall Health Score: {overall:.1f}/100 — {rating}")
-        print(f"\nDetailed Scores:")
+        print("\nDetailed Scores:")
         print(f"  GST Compliance    : {scores['gst_compliance']['score']:5.1f}/100 — {scores['gst_compliance'].get('risk', 'N/A')}")
         print(f"  Revenue Stability : {scores['revenue_stability']['score']:5.1f}/100 — {scores['revenue_stability'].get('stability', 'N/A')}")
         print(f"  Liquidity         : {scores['liquidity']['score']:5.1f}/100")
         print(f"  Growth            : {scores['growth']['score']:5.1f}/100 — {scores['growth'].get('trend', 'N/A')}")
         print(f"  Tax Efficiency    : {scores['tax_efficiency']['score']:5.1f}/100 — {scores['tax_efficiency'].get('efficiency', 'N/A')}")
 
-        print(f"\nKey Insights:")
+        print("\nKey Insights:")
         for key, data in scores.items():
             print(f"  • {data.get('message', '')}")
 

@@ -82,8 +82,8 @@ class ProactiveAlertSystem:
             self._add_alert(
                 "WARNING", "GST Compliance",
                 "Late GST Filing Detected",
-                f"1 of your last 3 GST returns was filed late. "
-                f"A late return attracts a fee of Rs 50/day under Section 47.",
+                "1 of your last 3 GST returns was filed late. "
+                "A late return attracts a fee of Rs 50/day under Section 47.",
                 "Ensure next return is filed before the 20th deadline.",
                 business_id
             )
@@ -300,7 +300,7 @@ class ProactiveAlertSystem:
             counts[a["type"]] = counts.get(a["type"], 0) + 1
 
         print(f"\n{'='*55}")
-        print(f"Summary: ", end="")
+        print("Summary: ", end="")
         for t, c in counts.items():
             icons = {"CRITICAL":"🔴","WARNING":"🟠","INFO":"🟡","POSITIVE":"🟢"}
             print(f"{icons.get(t,'')} {c} {t}  ", end="")

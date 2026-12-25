@@ -233,7 +233,7 @@ def generate_all_data(db_path=DB_PATH):
         # Business Profile
         profile = generate_business_profile(business)
         all_profiles.append(profile)
-        print(f"   ✅ Business profile created")
+        print("   ✅ Business profile created")
 
     # Save everything
     gst_combined = pd.concat(all_gst, ignore_index=True)
