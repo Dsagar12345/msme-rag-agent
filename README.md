@@ -85,6 +85,8 @@ python evaluation/evaluate_agent.py --test
 
 If a free limit stops it halfway, run it again later, and it goes on where it stopped.
 
+GitHub can run it with Gemini too, so a phone is enough. Save the key as a secret with the name `GEMINI_API_KEY` (Settings, Secrets and variables, Actions). Then open [Gemini test](https://github.com/Dsagar12345/msme-rag-agent/actions/workflows/gemini-test.yml) and press "Run workflow". The scores and the answers are on the page of that run.
+
 ### What a small model gets wrong
 
 The practice questions and the security check found these mistakes, and each of them changed the code:
