@@ -18,10 +18,11 @@ import pandas as pd
 DB_PATH = Path(__file__).resolve().parents[2] / "data" / "msme.db"
 SQL_DIR = Path(__file__).resolve().parent
 BUILD_COMMAND = "python src/data_pipeline/generate_synthetic_data.py"
+DATA_VERSION = 2  # Raise it when the sample data changes, so that nobody goes on with an old copy
 
 
 class DatabaseNotBuilt(Exception):
-    """The database file doesn't exist yet."""
+    """The database file doesn't exist yet, or is from an older version of this project."""
 
 
 def connect(db_path=DB_PATH) -> sqlite3.Connection:
@@ -30,6 +31,9 @@ def connect(db_path=DB_PATH) -> sqlite3.Connection:
         raise DatabaseNotBuilt(f"Sample data not found. Run: {BUILD_COMMAND}")
     connection = sqlite3.connect(f"{Path(db_path).resolve().as_uri()}?mode=ro", uri=True)
     connection.row_factory = sqlite3.Row
+    if connection.execute("PRAGMA user_version").fetchone()[0] != DATA_VERSION:
+        connection.close()
+        raise DatabaseNotBuilt(f"The sample data is from an older version of this project. Run: {BUILD_COMMAND}")
     return connection
 
 
@@ -60,6 +64,7 @@ def build_database(businesses: list[dict], gst_returns: list[dict],
         with closing(sqlite3.connect(temporary)) as connection:
             connection.execute("PRAGMA foreign_keys = ON")
             connection.executescript((SQL_DIR / "schema.sql").read_text(encoding="utf-8"))
+            connection.execute(f"PRAGMA user_version = {DATA_VERSION}")
             with connection:  # One transaction: either every row is saved or none is
                 _insert(connection, "businesses", businesses)
                 _insert(connection, "gst_returns", gst_returns)
@@ -112,9 +117,13 @@ def load_query(name: str) -> str:
     return (SQL_DIR / "queries" / f"{name}.sql").read_text(encoding="utf-8")
 
 
-def run_query(name: str, business_id: str = None, db_path=DB_PATH) -> pd.DataFrame:
-    """Runs one file in queries/ and returns the result as a table."""
+def run_query(name: str, business_id: str = None, db_path=DB_PATH, **filters) -> pd.DataFrame:
+    """
+    Runs one file in queries/ and returns the result as a table. Everything in filters goes in as a
+    value, never as SQL. from_month and to_month, such as "2023-04", cover all months if they're left out.
+    """
+    values = {"business_id": business_id, "from_month": "0000-01", "to_month": "9999-12", **filters}
     with closing(connect(db_path)) as connection:
-        cursor = connection.execute(load_query(name), {"business_id": business_id})
+        cursor = connection.execute(load_query(name), values)
         columns = [column[0] for column in cursor.description]
         return pd.DataFrame([tuple(row) for row in cursor], columns=columns)

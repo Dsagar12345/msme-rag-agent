@@ -58,7 +58,7 @@ def search():
 
 @pytest.fixture
 def server(database, search):
-    return build_mcp_server(lambda: {"search_engine": search}, database)
+    return build_mcp_server(lambda: search, database)
 
 
 def call(server, tool, **arguments):

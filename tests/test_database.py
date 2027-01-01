@@ -89,6 +89,16 @@ def test_missing_database_says_how_to_build_it(tmp_path):
         db.list_businesses(tmp_path / "missing.db")
 
 
+def test_old_sample_data_is_noticed(tmp_path):
+    path = tmp_path / "msme.db"
+    generate_all_data(path)
+    connection = sqlite3.connect(path)
+    connection.execute("PRAGMA user_version = 1")
+    connection.close()
+    with pytest.raises(db.DatabaseNotBuilt, match="older version of this project. Run: python src/data_pipeline"):
+        db.list_businesses(path)
+
+
 def test_readers_cannot_change_the_data(db_path):
     connection = db.connect(db_path)
     with pytest.raises(sqlite3.OperationalError, match="readonly"):

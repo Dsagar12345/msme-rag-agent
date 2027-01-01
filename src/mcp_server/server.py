@@ -1,7 +1,7 @@
 # src/mcp_server/server.py
 """The document search and the GST figures as MCP tools, for any AI model to use.
 
-The API's /ask endpoint writes answers with this project's own Gemini key. These tools leave the
+The API's /ask endpoint writes answers with this project's own agent. These tools leave the
 writing to the model that calls them, such as the visitor's own AI on the page in web/, so they need
 no key and have no hourly limit.
 
@@ -88,7 +88,7 @@ class FinancialHealth(BaseModel):
 
 
 # ── The server ─────────────────────────────────────────────────────
-def build_mcp_server(load_search: Callable[[], dict] = get_search, db_path=db.DB_PATH) -> MCPServer:
+def build_mcp_server(load_search: Callable = get_search, db_path=db.DB_PATH) -> MCPServer:
     """The MCP server. Tests pass their own search and database."""
     server = MCPServer(
         "msme-rag-agent",
@@ -126,7 +126,7 @@ def build_mcp_server(load_search: Callable[[], dict] = get_search, db_path=db.DB
         about another part of it. If no passage answers the question, search again in other words.
         """
         try:
-            engine = load_search()["search_engine"]
+            engine = load_search()
         except SearchNotReady as problem:
             raise ToolError(str(problem)) from problem
 

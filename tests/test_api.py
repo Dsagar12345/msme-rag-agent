@@ -1,7 +1,7 @@
 # tests/test_api.py
 """Tests for the REST API in src/api/main.py.
 
-They need no Gemini key and no vector database: /ask uses a fake agent or database, and the
+They need no AI model and no vector database: /ask uses a fake agent or database, and the
 health score and alerts run on six sample GST returns in a temporary database.
 
 Run from the project folder:  python -m pytest tests/test_api.py
@@ -23,10 +23,11 @@ SAMPLE_MONTHS = [(400000, 0), (420000, 0), (410000, 0), (430000, 0), (440000, 15
 
 GOOD_RESULT = {
     "answer": "Apply at your bank with your Udyam certificate [Source 1].",
-    "category": "scheme",
-    "sources": ["mudra_guidelines.pdf"],
-    "chunks_used": 5,
+    "looked_up": ["Searched the documents for “MUDRA loan application”"],
+    "passages": [{"text": "MUDRA loans are given through banks.", "table": None,
+                  "metadata": {"source_file": "mudra_scheme_guide.pdf"}}],
     "grounded": True,
+    "doubts": [],
     "timestamp": "2026-12-20T10:00:00",
 }
 
@@ -60,7 +61,7 @@ def sample_database(tmp_path, monkeypatch):
 
 
 class FakeAgent:
-    """Stands in for MSMERAGAgent so the tests don't call Gemini."""
+    """Stands in for MSMERAGAgent so the tests need no AI model."""
 
     def __init__(self, result):
         self.result = result
@@ -100,7 +101,11 @@ def test_ask_returns_the_agents_answer(monkeypatch):
     assert body["business_id"] == "BIZ001"
     assert body["query"] == "How do I get a MUDRA loan?"
     assert body["answer"] == GOOD_RESULT["answer"]
-    assert body["sources"] == ["mudra_guidelines.pdf"]
+    assert body["looked_up"] == ["Searched the documents for “MUDRA loan application”"]
+    assert [(source["number"], source["title"]) for source in body["sources"]] == [
+        (1, "MUDRA loan scheme: salient features")]
+    assert body["sources"][0]["note"].startswith("Its ₹10 lakh limit")
+    assert body["sources"][0]["text"] == "MUDRA loans are given through banks."
     assert body["grounded"] is True
     assert agent.questions == ["How do I get a MUDRA loan?"]
 
@@ -148,7 +153,8 @@ def test_ask_rejects_empty_short_or_long_questions(monkeypatch, question):
 @pytest.mark.parametrize("problem, status_code, message", [
     ("limit", 503, "limit on Gemini answers is used up"),
     ("busy", 503, "Try again in a minute"),
-    ("error", 502, "Gemini didn't answer"),
+    ("error", 502, "The AI model didn't answer"),
+    ("unbacked", 502, "so it isn't shown"),
 ])
 def test_ask_says_why_there_is_no_answer(monkeypatch, problem, status_code, message):
     use_fake_agent(monkeypatch, {**GOOD_RESULT, "grounded": None, "error": True, "problem": problem})
@@ -157,8 +163,9 @@ def test_ask_says_why_there_is_no_answer(monkeypatch, problem, status_code, mess
     assert message in response.json()["detail"]
 
 
-def test_ask_without_api_key_returns_503(monkeypatch):
+def test_ask_without_a_model_returns_503(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("LOCAL_MODEL", raising=False)
     response = client.post("/ask", json={"question": "How do I file GSTR-3B?"})
     assert response.status_code == 503
     assert "GEMINI_API_KEY" in response.json()["detail"]
@@ -188,7 +195,7 @@ class FakeVectorStore:
 def fake_vector_store(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test-key")
     monkeypatch.setattr(vector_store, "MSMEVectorStore", FakeVectorStore)
-    monkeypatch.setattr(shared, "_parts", {})
+    monkeypatch.setattr(shared, "_engine", None)
     return FakeVectorStore
 
 
@@ -203,7 +210,7 @@ def test_agents_share_one_search_engine(fake_vector_store, monkeypatch):
     first, second = main.get_agent("BIZ001"), main.get_agent("BIZ002")
     assert first is not second
     assert first.search_engine is second.search_engine
-    assert len(first.search("How do I file GSTR-3B?")[1]) == 5
+    assert len(first.look_up_without_model("How do I file GSTR-3B?")) == 5
 
 
 # ── Health score and alerts ────────────────────────────────────────

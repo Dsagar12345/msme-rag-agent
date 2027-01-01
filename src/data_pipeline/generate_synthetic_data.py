@@ -114,10 +114,10 @@ def generate_gst_returns(business: dict, months: int = 24) -> pd.DataFrame:
 # ── Bank Statement Generator ───────────────────────────────────────
 def generate_bank_statement(business: dict, months: int = 12) -> pd.DataFrame:
     """
-    Generates realistic current account bank statement
+    Generates realistic current account bank statement, for the same year as the last 12 GST returns
     """
     transactions = []
-    base_date = datetime(2024, 1, 1)
+    base_date = datetime(2023, 1, 1)
     opening_balance = random.uniform(200000, 500000)
 
     EXPENSE_CATEGORIES = [

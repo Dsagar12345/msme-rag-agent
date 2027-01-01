@@ -21,6 +21,7 @@ from src.database import db
 from src.financial_intelligence.alert_system import ProactiveAlertSystem
 from src.financial_intelligence.health_scorer import FinancialHealthScorer
 from src.mcp_server.server import build_mcp_server
+from src.rag_engine.documents import describe_source
 from src.rag_engine.shared import SearchNotReady, get_search
 
 load_dotenv()
@@ -31,11 +32,15 @@ DB_PATH = db.DB_PATH
 # this computer, and its page could then send questions to /ask and use up your Gemini limit.
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
 
-# What to tell the caller when Gemini gives no answer. The details are in the server's logs.
-GEMINI_PROBLEMS = {
+# What to tell the caller when there is no answer. The details are in the server's logs.
+MODEL_PROBLEMS = {
+    "no key": (503, "There is no AI model. Put GEMINI_API_KEY or LOCAL_MODEL in a .env file in the project folder."),
+    "bad key": (503, "Google doesn't accept the GEMINI_API_KEY in the .env file."),
     "limit": (503, "The limit on Gemini answers is used up for now. Try again later."),
     "busy": (503, "Too many questions are waiting for Gemini. Try again in a minute."),
-    "error": (502, "Gemini didn't answer. Try again in a minute."),
+    "error": (502, "The AI model didn't answer. Try again in a minute."),
+    "unbacked": (502, "The AI's answer had something in it that it didn't find anywhere, so it isn't shown. Ask again in "
+                      "other words."),
 }
 
 mcp_server = build_mcp_server()
@@ -52,10 +57,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="MSME RAG Agent API",
     description=(
-        "Answers tax, loan and government-scheme questions for small Indian businesses, "
-        "and scores their financial health from GST returns."
+        "Answers tax, loan and government-scheme questions for small Indian businesses, and questions "
+        "about their own figures. Scores their financial health from GST returns."
     ),
-    version="1.0.0",
+    version="2.0.0",
     lifespan=lifespan,
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS)
@@ -74,19 +79,28 @@ class AskRequest(BaseModel):
     question: str = Field(
         min_length=3,
         max_length=1000,
-        examples=["How can I apply for a MUDRA loan and what documents do I need?"],
+        examples=["Were my sales this year above the limit for GST registration?"],
     )
     business_id: str = Field(default="BIZ001", examples=["BIZ001"])
+
+
+class Source(BaseModel):
+    number: int = Field(description="The 2 in [Source 2]")
+    title: str
+    publisher: str
+    date: str = Field(description="When a document was published, or the months that a report covers")
+    note: str = Field(description="What has changed since. Empty if nothing is known.")
+    text: str
 
 
 class AskResponse(BaseModel):
     business_id: str
     query: str
     answer: str
-    category: str
-    sources: list[str]
-    chunks_used: int
-    grounded: bool | None = Field(description="null means the check could not run")
+    looked_up: list[str] = Field(description="What the agent did to find the answer, in order")
+    sources: list[Source] = Field(description="Everything it found. The answer cites them by number.")
+    grounded: bool | None = Field(description="True if the sources back the answer. null if that wasn't checked")
+    doubts: list[str] = Field(description="What the sources don't back")
     timestamp: str
 
 
@@ -115,15 +129,12 @@ _agents_lock = threading.Lock()
 
 
 def _build_agent(business_id: str):
-    if not os.getenv("GEMINI_API_KEY"):
-        raise HTTPException(
-            status_code=503,
-            detail="GEMINI_API_KEY is not set. Add it to a .env file in the project folder.",
-        )
-    # Imported here so the other endpoints work without a key or a vector database.
-    from src.rag_engine.rag_agent import MSMERAGAgent
+    if not (os.getenv("GEMINI_API_KEY") or os.getenv("LOCAL_MODEL")):
+        raise HTTPException(*MODEL_PROBLEMS["no key"])
+    # Imported here so the other endpoints work without a model or a vector database.
+    from src.agent.agent import MSMERAGAgent
 
-    return MSMERAGAgent(business_id=business_id, **get_search())
+    return MSMERAGAgent(business_id, get_search(), DB_PATH)
 
 
 def get_agent(business_id: str):
@@ -164,18 +175,20 @@ def alerts(business_id: str):
 
 @app.post("/ask", response_model=AskResponse, tags=["Agent"])
 def ask(request: AskRequest):
-    """Answers a question for one business and lists the documents the answer used.
+    """Answers a question for one business, and says what the answer is based on.
 
-    Calls to Gemini go out at least five seconds apart, to stay inside the free tier's limit,
-    so an answer takes several seconds. The first question also loads the embedding model.
+    The agent decides whether to search the documents, read the business's own figures, or both. It
+    calls the AI model three times or more, so an answer takes a while. The first question also loads
+    the embedding model.
     """
     get_business_profile(request.business_id)
     agent = get_agent(request.business_id)
     result = agent.answer(request.question)
     if result.get("error"):
-        status_code, detail = GEMINI_PROBLEMS.get(result["problem"], GEMINI_PROBLEMS["error"])
-        raise HTTPException(status_code=status_code, detail=detail)
-    return {"business_id": request.business_id, **result}
+        raise HTTPException(*MODEL_PROBLEMS.get(result["problem"], MODEL_PROBLEMS["error"]))
+    sources = [{"number": number, "text": source["text"], **describe_source(source["metadata"])}
+               for number, source in enumerate(result["passages"], start=1)]
+    return {"business_id": request.business_id, **result, "sources": sources}
 
 
 # ── MCP server ─────────────────────────────────────────────────────

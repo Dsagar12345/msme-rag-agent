@@ -6,5 +6,6 @@ SELECT
 FROM bank_transactions
 WHERE business_id = :business_id
   AND txn_type = 'DEBIT'
+  AND strftime('%Y-%m', txn_date) BETWEEN :from_month AND :to_month
 GROUP BY category
 ORDER BY spent DESC;

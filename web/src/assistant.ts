@@ -1,5 +1,5 @@
 // What the visitor's AI is told before the first question, and the limits its answers are held to. The rules are the
-// ones src/rag_engine/rag_agent.py gives Gemini, written for a model that looks things up by itself.
+// ones src/agent/agent.py gives its own model, in short.
 
 import type { GuardPolicy } from '@tensorpass/aiconnect';
 import type { Business } from './businesses.ts';
