@@ -21,8 +21,10 @@ apply_style()
 
 @st.cache_resource(show_spinner="Setting up the sample data")
 def prepare_database():
-    """Creates the database the first time the app runs on a new machine."""
-    if not db.DB_PATH.exists():
+    """Creates the database the first time the app runs on a new machine, and again if the sample data has changed."""
+    try:
+        db.connect().close()
+    except db.DatabaseNotBuilt:
         from src.data_pipeline.generate_synthetic_data import generate_all_data
 
         generate_all_data()

@@ -10,7 +10,7 @@ from src.data_pipeline import document_processor
 from src.data_pipeline.document_processor import (
     build_passages, clean_text, drop_running_lines, import_new_pdfs, pdf_to_markdown, split_into_passages,
 )
-from src.rag_engine.documents import DOCUMENTS, describe_source, gst_return_passage, searchable_text
+from src.rag_engine.documents import DOCUMENTS, describe_source, searchable_text
 from src.rag_engine.vector_store import EmbeddingModel
 
 
@@ -157,6 +157,6 @@ def test_the_title_is_searched_too(passages):
     assert searchable_text(passage).startswith("MUDRA loan scheme: salient features. 7. Interest rate")
 
 
-def test_describe_source_for_a_gst_return():
-    record = {"business_name": "Sharma Textile Traders", "return_period": "12-2023"}
-    assert describe_source(gst_return_passage("BIZ001", record)["metadata"])["title"] == "GST return for December 2023"
+def test_describe_source_for_the_businesss_own_figures():
+    about = describe_source({"data_type": "figures", "title": "Sales by month", "period": "December 2023"})
+    assert about == {"title": "Sales by month", "publisher": "this business", "date": "December 2023", "note": ""}

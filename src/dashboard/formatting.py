@@ -46,7 +46,7 @@ def month_label(value) -> str:
 
 MONEY_COLUMNS = {
     "sales", "three_month_average", "gst_on_sales", "paid_with_credit", "paid_in_cash",
-    "money_in", "money_out", "shortfall", "spent", "total_sales", "gst_paid_in_cash",
+    "money_in", "money_out", "money_left", "shortfall", "balance", "spent", "total_sales", "gst_paid_in_cash",
     "unused_credit", "sales_a_year_earlier", "credit_available", "credit_used", "unused",
     "unused_so_far",
 }

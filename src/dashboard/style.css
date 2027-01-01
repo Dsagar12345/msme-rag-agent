@@ -38,6 +38,20 @@ button [data-testid="stMarkdownContainer"] p {
     font-weight: 600;
 }
 
+/* What the agent looked up, in order */
+.looked-up {
+    margin: 0 0 0.5rem;
+    padding: 0;
+    list-style: none;
+    color: var(--muted);
+    font-size: 0.9rem;
+    line-height: 1.6;
+}
+.looked-up li::before {
+    content: "→ ";
+    color: var(--indigo);
+}
+
 /* The result of the source check, made to look like the rubber stamp on Indian office paperwork. */
 .stamp-line {
     display: flex;
@@ -64,6 +78,14 @@ button [data-testid="stMarkdownContainer"] p {
     flex: 1 1 14rem;
     margin: 0;
     color: var(--muted);
+    font-size: 0.9rem;
+}
+
+.doubts {
+    flex-basis: 100%;
+    margin: 0;
+    padding-left: 1.2rem;
+    color: var(--warning);
     font-size: 0.9rem;
 }
 

@@ -1,11 +1,9 @@
 # src/rag_engine/documents.py
 """What each source document is and how old it is.
 
-Tax rules and schemes change, so the agent tells Gemini the date of every source it uses, and
+Tax rules and schemes change, so the agent tells the model the date of every source it uses, and
 the dashboard shows it to the reader. When you replace a document, update its entry here.
 """
-from datetime import datetime
-
 DOCUMENTS = {
     "gst_concept_guide.pdf": {
         "title": "GST: concept and status",
@@ -46,34 +44,10 @@ DOCUMENTS = {
 }
 
 
-def gst_return_passage(business_id: str, record: dict) -> dict:
-    """One GST return written out as text, in the same shape as a search result."""
-    return {
-        "text": (
-            f"GST Return for {record.get('business_name', '')} "
-            f"Period: {record.get('return_period', '')}. "
-            f"Taxable value: Rs {record.get('taxable_value', 0):,.0f}. "
-            f"Total tax collected: Rs {record.get('total_tax_collected', 0):,.0f}. "
-            f"ITC utilized: Rs {record.get('itc_utilized', 0):,.0f}. "
-            f"Net GST payable: Rs {record.get('net_gst_payable', 0):,.0f}. "
-            f"Filed on time: {record.get('filed_on_time', True)}. "
-            f"Late by {record.get('late_filing_days', 0)} days."
-        ),
-        "metadata": {
-            "business_id": business_id,
-            "source_file": f"GST return {record.get('return_period', '')}",
-            "data_type": "gst_return",
-            "period": record.get("return_period", ""),
-        },
-    }
-
-
 def describe_source(metadata: dict) -> dict:
     """The title, publisher, date and note for one search result."""
-    if metadata.get("data_type") == "gst_return":
-        month = datetime.strptime(metadata["period"], "%m-%Y").strftime("%B %Y")
-        return {"title": f"GST return for {month}", "publisher": "this business",
-                "date": "", "note": ""}
+    if metadata.get("data_type") == "figures":  # The business's own, from src/agent/figures.py
+        return {"title": metadata["title"], "publisher": "this business", "date": metadata["period"], "note": ""}
 
     file_name = metadata.get("source_file", "Unknown document")
     return DOCUMENTS.get(file_name, {
